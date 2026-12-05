@@ -1,0 +1,561 @@
+using Fable2Launcher;
+using Fable2Launcher.Constants;
+using System.Security.Cryptography;
+using System.Text;
+using System.Xml.Linq;
+
+string testDirectory = Path.Combine(Path.GetTempPath(), "fable2-launcher-config-test-" + Guid.NewGuid());
+Directory.CreateDirectory(testDirectory);
+
+try
+{
+    PortuguesePackTests.Run(Path.Combine(testDirectory, "pack"));
+    string configPath = Path.Combine(testDirectory, "fable_2.toml");
+    const string original = "# existing config\nresolution = \"720p\" # keep this note\ncustom_mod = true\n";
+    File.WriteAllText(configPath, original);
+
+    var settings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["resolution"] = "\"4k\"",
+        ["window_width"] = "3840",
+        ["resolution_scale"] = "3",
+        ["vsync"] = "true"
+    };
+    string[] order = ["resolution", "window_width", "resolution_scale", "vsync"];
+
+    LauncherConfigFile.WriteValues(configPath, settings, order);
+    string updated = File.ReadAllText(configPath);
+    Require(updated.Contains("resolution = \"4k\" # keep this note"), "managed value was not updated");
+    Require(updated.Contains("custom_mod = true"), "unknown setting was not preserved");
+    Require(updated.Contains("resolution_scale = 3"), "missing setting was not appended");
+    Require(updated.Contains("window_width = 3840"), "output width was not appended");
+    Require(File.ReadAllText(configPath + ".launcher-backup") == original, "backup differs from original");
+
+    settings["resolution"] = "\"1080p\"";
+    LauncherConfigFile.WriteValues(configPath, settings, order);
+    Require(File.ReadAllText(configPath + ".launcher-backup") == original, "first backup was overwritten");
+
+    Dictionary<string, string> roundTrip = LauncherConfigFile.ReadValues(configPath);
+    Require(roundTrip["resolution"] == "\"1080p\"", "roundtrip resolution failed");
+    Require(roundTrip["custom_mod"] == "true", "roundtrip unknown setting failed");
+    Console.WriteLine("Launcher configuration roundtrip passed.");
+
+    foreach (string aa in new[] { "none", "fxaa", "fxaa_extreme" })
+    {
+        var graphics = GraphicsSettings.Create("4k", "3", "5", aa, "borderless", true);
+        Require(graphics["resolution"] == "\"\"", "guest resolution must remain native");
+        Require(graphics["window_width"] == "3840" && graphics["window_height"] == "2160", "output dimensions failed");
+        Require(graphics["resolution_scale"] == "3", "render scale failed");
+        Require(graphics["anisotropic_override"] == "5", "16x filtering enum failed");
+        Require(graphics["swap_post_effect"] == $"\"{aa}\"", "AA option failed");
+        LauncherConfigFile.WriteValues(configPath, graphics, GraphicsSettings.ManagedKeys);
+        Require(LauncherConfigFile.ReadValues(configPath)["swap_post_effect"] == $"\"{aa}\"", "AA roundtrip failed");
+    }
+    var windowed = GraphicsSettings.Create("720p", "1", "-1", "none", "windowed", false);
+    Require(windowed["fullscreen"] == "false" && windowed["vsync"] == "false", "windowed/vsync failed");
+    Require(GraphicsSettings.Create("1440p", "2", "4", "fxaa", "exclusive", true)["fullscreen_exclusive"] == "true", "exclusive fullscreen failed");
+    RequireThrows(() => GraphicsSettings.Create("8k", "3", "5", "none", "windowed", true), "unsupported resolution accepted");
+    RequireThrows(() => GraphicsSettings.Create("4k", "3", "5", "unknown", "windowed", true), "unsupported AA accepted");
+    foreach (string cap in GraphicsOptions.FrameLimits.Select(option => option.Value))
+    {
+        var capped = GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", false, cap);
+        Require(capped["frame_limit"] == cap, "FPS limit mapping failed");
+        Require(capped["guest_vblank_pacing"] == (cap == "30" ? "true" : "false"), "legacy guest 30-FPS gate was not handled");
+        Require(capped["vsync"] == "false", "guest pacing changed host VSync");
+        LauncherConfigFile.WriteValues(configPath, capped, GraphicsSettings.ManagedKeys);
+        Require(LauncherConfigFile.ReadValues(configPath)["frame_limit"] == cap, "FPS limit roundtrip failed");
+        Require(!capped.ContainsKey("video_mode_refresh_rate"), "FPS cap changed guest refresh mode");
+    }
+    foreach (string invalid in new[] { "-1", "241", "143", "144.5", "unknown" })
+        RequireThrows(() => GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", true, invalid), "unsupported FPS preset accepted");
+    Require(GraphicsOptions.FrameLimits.Any(option => option.Value == "144"), "144 FPS preset missing");
+    Console.WriteLine("30/60/120/144/165/240/unlimited mapping, validation and persistence passed.");
+    Require(GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", true)["host_frame_limit"] == "0", "host FPS limit is not off by default");
+    foreach (string cap in GraphicsOptions.HostFrameLimits.Select(option => option.Value))
+    {
+        var hostCapped = GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", true, "60", cap);
+        Require(hostCapped["host_frame_limit"] == cap && hostCapped["frame_limit"] == "60", "host FPS limit mapping failed");
+        LauncherConfigFile.WriteValues(configPath, hostCapped, GraphicsSettings.ManagedKeys);
+        Require(LauncherConfigFile.ReadValues(configPath)["host_frame_limit"] == cap, "host FPS limit roundtrip failed");
+    }
+    foreach (string invalid in new[] { "-1", "241", "61", "unknown" })
+        RequireThrows(() => GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", true, "0", invalid), "unsupported host FPS preset accepted");
+    Console.WriteLine("Host FPS limit mapping, validation and persistence passed.");
+
+    var preferred = GraphicsSettings.Create("4k", "3", "4", "fxaa", "windowed", false, "60");
+    string preferencesPath = Path.Combine(testDirectory, "launcher-settings.toml");
+    LauncherConfigFile.WriteValues(preferencesPath, preferred, GraphicsSettings.ManagedKeys);
+    // Simulate runtime serialization/replacement, then reopen the launcher.
+    File.WriteAllText(configPath, "window_width = 1280\nwindow_height = 720\nresolution_scale = 1\ncustom_mod = true\n");
+    var restored = LauncherConfigFile.ReadLauncherValues(testDirectory);
+    foreach ((string key, string value) in preferred)
+        Require(restored[key] == value, "saved launcher choice was lost: " + key);
+    Require(restored["custom_mod"] == "true", "runtime-only option was lost");
+    LauncherConfigFile.WriteValues(configPath, restored, GraphicsSettings.ManagedKeys);
+    Require(LauncherConfigFile.ReadValues(configPath)["resolution_scale"] == "3", "launch writeback lost scale");
+    File.Delete(preferencesPath);
+    Require(LauncherConfigFile.ReadLauncherValues(testDirectory)["window_width"] == "3840", "legacy config import failed");
+    Console.WriteLine("Launcher preferences survive runtime rewrites; legacy config import passed.");
+
+    string tablePath = Path.Combine(testDirectory, "tables.toml");
+    File.WriteAllText(tablePath, "custom = \"keep # literal\"\n[other]\nvsync = false\n");
+    LauncherConfigFile.WriteValues(tablePath, windowed, GraphicsSettings.ManagedKeys);
+    string tableContent = File.ReadAllText(tablePath);
+    Require(tableContent.Contains("[other]\nvsync = false") || tableContent.Contains("[other]\r\nvsync = false"), "unrelated table was modified");
+    Require(tableContent.Contains("custom = \"keep # literal\""), "unknown string was changed");
+    Require(tableContent.IndexOf("window_width", StringComparison.Ordinal) < tableContent.IndexOf("[other]", StringComparison.Ordinal), "root key appended inside table");
+    Require(LauncherConfigFile.ReadValues(tablePath)["vsync"] == "false", "root value not loaded");
+    Console.WriteLine("Graphics options, anti-aliasing and table preservation passed.");
+
+    string appXaml = Path.Combine(AppContext.BaseDirectory, "TestData", "App.xaml");
+    XNamespace xamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+    var styles = XDocument.Load(appXaml).Descendants(xamlNamespace + "Style").ToList();
+    var textStyle = styles.Single(style => (string?)style.Attribute("TargetType") == "TextBlock");
+    Require(!textStyle.Elements(xamlNamespace + "Setter").Any(setter => (string?)setter.Attribute("Property") == "Foreground"),
+        "global TextBlock foreground overrides dropdown text inheritance");
+    foreach (string control in new[] { "ComboBox", "ComboBoxItem" })
+    {
+        var style = styles.Single(style => (string?)style.Attribute("TargetType") == control);
+        Require(style.Elements(xamlNamespace + "Setter").Any(setter => (string?)setter.Attribute("Property") == "Foreground" && (string?)setter.Attribute("Value") == "#FF172020"), "dropdown foreground regression");
+        Require(style.Elements(xamlNamespace + "Setter").Any(setter => (string?)setter.Attribute("Property") == "Background" && (string?)setter.Attribute("Value") == "#FFF3EEE4"), "dropdown background regression");
+    }
+    Console.WriteLine("Dropdown text inheritance and contrast styles passed.");
+
+    var supported = GameVersions.All.Where(v => v.Compatible && v.CodeGroup == GameVersions.CodeGroup).ToArray();
+    foreach (GameVersion version in GameVersions.All)
+    {
+        var files = version.RequiredFiles.ToHashSet(StringComparer.Ordinal);
+        var directories = new HashSet<string>(StringComparer.Ordinal);
+        var result = GameCompatibilityInspector.Classify(version.Hash, files.Contains, directories.Contains);
+        Require(result.Supported == supported.Contains(version), "catalogue compatibility differs: " + version.Id);
+        Require(result.Message == version.Reason, "catalogue reason differs: " + version.Id);
+        if (!result.Supported) continue;
+        Require(result.Profile == version.Id && result.Label == version.Name + " detected", "catalogue identity differs");
+        Require(GameCompatibilityInspector.Classify(version.Hash.ToUpperInvariant(), files.Contains, directories.Contains).Supported,
+            "case-insensitive SHA-256 recognition failed");
+        foreach (string marker in version.RequiredFiles)
+        {
+            files.Remove(marker);
+            Require(!GameCompatibilityInspector.Classify(version.Hash, files.Contains, directories.Contains).Supported,
+                "missing marker accepted: " + marker);
+            files.Add(marker);
+        }
+        if (version.RejectFiles.Length + version.RejectDirectories.Length > 0)
+        {
+            files.UnionWith(version.RejectFiles);
+            directories.UnionWith(version.RejectDirectories);
+            Require(!GameCompatibilityInspector.Classify(version.Hash, files.Contains, directories.Contains).Supported,
+                "mixed content accepted: " + version.Id);
+            foreach (string marker in version.RejectFiles)
+            {
+                files.Remove(marker);
+                Require(GameCompatibilityInspector.Classify(version.Hash, files.Contains, directories.Contains).Supported,
+                    "partial rejection rule rejected a matching dump");
+                files.Add(marker);
+            }
+        }
+    }
+    Require(!GameCompatibilityInspector.Classify("unknown", _ => true, _ => true).Supported, "unknown hash accepted");
+
+    // Extraction hash gate: the only signal available before any content exists.
+    foreach (GameVersion version in GameVersions.All)
+    {
+        (bool gateOk, string gateMessage) = GameCompatibilityInspector.CheckHash(version.Hash);
+        Require(gateOk == supported.Contains(version), "extraction hash gate differs: " + version.Id);
+        if (gateOk) Require(gateMessage == version.Name, "extraction hash gate identity differs: " + version.Id);
+        Require(GameCompatibilityInspector.CheckHash(version.Hash.ToUpperInvariant()).Ok == gateOk,
+            "case-insensitive SHA-256 gate failed: " + version.Id);
+    }
+    (bool unknownGateOk, string unknownGateMessage) = GameCompatibilityInspector.CheckHash(new string('f', 64));
+    Require(!unknownGateOk && unknownGateMessage.Contains(new string('f', 64)),
+        "unknown hash gate accepted or hid the hash");
+    Console.WriteLine("Extraction hash gate (known-good default.xex hashes) passed.");
+
+    // Synthetic GDFX disc image: proves the two-phase, hash-gated extraction
+    // path without needing a 6.3 GB retail dump.
+    byte[] xexBytes = Encoding.UTF8.GetBytes("SYNTHETIC-DEFAULT-XEX-" + new string('x', 4096));
+    byte[] nestedBytes = Encoding.UTF8.GetBytes("hello from data/nested.txt");
+    byte[] artBytes = new byte[3000];
+    Random.Shared.NextBytes(artBytes);
+    // GDFX layout, one region per sector group (no overlaps):
+    //   sector 0: root directory, sector 1: data/ directory,
+    //   sectors 2-4: default.xex, sectors 5-6: nxeart, sector 7: data/nested.txt
+    const long gdfxBase = 0x10000; // headerOffset 0x20000 - 0x10000
+    string imagePath = Path.Combine(testDirectory, "synthetic.iso");
+    string gdfxOut = Path.Combine(testDirectory, "gdfx-out");
+    using (FileStream image = new(imagePath, FileMode.Create))
+    {
+        image.SetLength(0x20000 + 0x24); // must extend past the GDFX header
+        image.Seek(gdfxBase + 0 * 2048, SeekOrigin.Begin);          // root directory (sector 0)
+        WriteGdfxEntry(image, 2, (uint)xexBytes.Length, 0x80, "default.xex");
+        WriteGdfxEntry(image, 1, 0x800, 0x10, "data");
+        WriteGdfxEntry(image, 5, (uint)artBytes.Length, 0x80, "nxeart");
+        image.Write(BitConverter.GetBytes(uint.MaxValue));
+        image.Seek(gdfxBase + 1 * 2048, SeekOrigin.Begin);          // data/ directory (sector 1)
+        WriteGdfxEntry(image, 7, (uint)nestedBytes.Length, 0x80, "nested.txt");
+        image.Write(BitConverter.GetBytes(uint.MaxValue));
+        image.Seek(gdfxBase + 2 * 2048, SeekOrigin.Begin); image.Write(xexBytes);
+        image.Seek(gdfxBase + 5 * 2048, SeekOrigin.Begin); image.Write(artBytes);
+        image.Seek(gdfxBase + 7 * 2048, SeekOrigin.Begin); image.Write(nestedBytes);
+        image.Seek(0x20000, SeekOrigin.Begin);                      // GDFX header
+        image.Write("MICROSOFT*XBOX*MEDIA"u8.ToArray());
+        image.Write(BitConverter.GetBytes(0u));                     // rootSector
+        image.Write(BitConverter.GetBytes(0x800u));                 // rootSize
+        image.Write(BitConverter.GetBytes(0L));                     // creation time
+    }
+    using (DiscExtraction disc = DiscExtraction.Open(imagePath, _ => { }))
+    {
+        Require(disc.DefaultXex is not null, "synthetic default.xex was not found");
+        var progress = new ExtractionProgress(disc.Plan);
+        var rootsDone = new List<string>();
+        progress.RootCompleted += name => rootsDone.Add(name);
+        string xexHash = disc.ExtractXex(gdfxOut, _ => { }, progress);
+        string expectedHash = Convert.ToHexString(SHA256.HashData(xexBytes)).ToLowerInvariant();
+        Require(xexHash == expectedHash, "extracted default.xex hash does not match source bytes");
+        Require(File.ReadAllBytes(Path.Combine(gdfxOut, "default.xex")).SequenceEqual(xexBytes),
+            "extracted default.xex bytes differ");
+        (bool syntheticGateOk, string syntheticGateMessage) = GameCompatibilityInspector.CheckHash(xexHash);
+        Require(!syntheticGateOk && syntheticGateMessage.Contains(xexHash),
+            "synthetic (unsupported) XEX passed the extraction gate");
+        (int remainingFiles, long remainingBytes) = disc.ExtractRemaining(gdfxOut, _ => { }, progress);
+        Require(remainingFiles == 2 && remainingBytes == nestedBytes.Length + artBytes.Length,
+            "remaining extraction counts differ");
+        Require(File.ReadAllBytes(Path.Combine(gdfxOut, "data/nested.txt")).SequenceEqual(nestedBytes),
+            "nested extracted file bytes differ");
+        Require(File.ReadAllBytes(Path.Combine(gdfxOut, "nxeart")).SequenceEqual(artBytes),
+            "root extracted file bytes differ");
+        // Structured progress: the whole disc is accounted for and every top-level
+        // item is reported complete by the time both phases finish.
+        Require(progress.TotalBytes == (long)xexBytes.Length + artBytes.Length + nestedBytes.Length,
+            "progress total bytes differ");
+        Require(progress.CompletedBytes == progress.TotalBytes, "completed bytes do not reach the total");
+        Require(progress.Percent == 100.0, "progress did not reach 100%");
+        Require(rootsDone.Count == 3, "expected 3 top-level items reported complete");
+        foreach (string root in new[] { "default.xex", "data", "nxeart" })
+            Require(rootsDone.Contains(root), "root item not reported complete: " + root);
+
+        // Cancellation: flipping the stop flag mid-extraction aborts with a clean
+        // stop (ExtractionCancelledException), not a generic error.
+        bool stop = false;
+        var cancelProgress = new ExtractionProgress(disc.Plan, () => stop);
+        string _ = disc.ExtractXex(gdfxOut, _ => { }, cancelProgress);  // completes (not yet stopped)
+        stop = true;
+        Exception? cancelEx = null;
+        try { disc.ExtractRemaining(gdfxOut, _ => { }, cancelProgress); }
+        catch (Exception ex) { cancelEx = ex; }
+        Require(cancelEx is ExtractionCancelledException,
+            "cancellation did not abort with ExtractionCancelledException: "
+            + (cancelEx?.GetType().Name ?? "no exception"));
+    }
+    Console.WriteLine("Synthetic GDFX two-phase extraction (hash-gated) passed.");
+
+    string extractRoot = Path.Combine(testDirectory, "extract");
+    Require(X360Extract.X360Disc.ResolveInside(extractRoot, "a/b.bin") == Path.Combine(extractRoot, "a", "b.bin"),
+        "A normal disc path must resolve inside the output folder");
+    foreach (string unsafePath in new[] { "../evil.bin", "a/../../evil.bin", "..\\evil.bin", Path.Combine(testDirectory, "evil.bin"), "../extract-sibling/evil.bin" })
+    {
+        RequireThrows(() => X360Extract.X360Disc.ResolveInside(extractRoot, unsafePath),
+            "Disc path escaped the output folder: " + unsafePath);
+    }
+    Console.WriteLine("Disc paths cannot escape the output folder passed.");
+
+    // A file that is not an Xbox 360 disc must be refused, not scanned forever.
+    // Each case runs with a time limit so a scan that never ends fails the test.
+    foreach (int size in new[] { 0, 10, 20, 21, 4096 })
+    {
+        string notADisc = Path.Combine(testDirectory, "not-a-disc-" + size + ".iso");
+        File.WriteAllBytes(notADisc, new byte[size]);
+        Exception? scanError = null;
+        var scan = Task.Run(() =>
+        {
+            try { X360Extract.X360Disc.Open(notADisc).Dispose(); }
+            catch (Exception ex) { scanError = ex; }
+        });
+        Require(scan.Wait(TimeSpan.FromSeconds(60)), "scanning a " + size + "-byte file without a disc header did not finish");
+        Require(scanError is InvalidDataException,
+            "a " + size + "-byte file without a disc header was not refused: " + (scanError?.GetType().Name ?? "no exception"));
+    }
+    Console.WriteLine("Files without a disc header are refused passed.");
+    // A synthetic extra locale proves that no classifier branch needs adding.
+    GameVersion extra = supported[0] with { Id = "synthetic-locale", Hash = new string('a', 64),
+        Name = "Synthetic locale", Language = 6 };
+    Require(GameCompatibilityInspector.Classify(extra.Hash, _ => true, _ => false, [extra]).Supported,
+        "extensible catalogue classification failed");
+    Require(!GameCompatibilityInspector.Classify(extra.Hash, _ => true, _ => false,
+        [extra with { Compatible = false }]).Supported, "explicitly denied extra locale accepted");
+    Require(!GameCompatibilityInspector.Classify(extra.Hash, _ => true, _ => false,
+        [extra with { CodeGroup = "unverified" }]).Supported, "unvalidated guest-code group accepted");
+
+    File.WriteAllText(Path.Combine(testDirectory, "fable_2.exe"), "synthetic fixture, not an executable");
+    string descriptorPath = Path.Combine(testDirectory, "fable2_build.json");
+    // Marker predicates: every required file present, but never the version's
+    // own reject markers, so classification cannot fall into "mixed content".
+    bool HasFile(GameVersion version, string path) => !version.RejectFiles.Contains(path, StringComparer.Ordinal);
+    bool HasDirectory(GameVersion version, string path) => !version.RejectDirectories.Contains(path, StringComparer.Ordinal);
+    foreach (GameVersion version in supported)
+    {
+        var result = GameCompatibilityInspector.Classify(version.Hash, p => HasFile(version, p), p => HasDirectory(version, p));
+        Require(result.Supported, "launch-planner fixture classified unsupported: " + version.Id);
+        if (version.Id == GameVersions.DefaultProfile)
+            GameLaunchPlanner.Create(testDirectory, testDirectory, result);
+        else
+            RequireThrows(() => GameLaunchPlanner.Create(testDirectory, testDirectory, result), "legacy executable accepted another profile");
+    }
+    foreach (GameVersion selected in supported)
+    {
+        File.WriteAllText(descriptorPath, System.Text.Json.JsonSerializer.Serialize(new { profiles = new[] { selected.Id } }));
+        foreach (GameVersion version in supported)
+        {
+            var result = GameCompatibilityInspector.Classify(version.Hash, p => HasFile(version, p), p => HasDirectory(version, p));
+            if (version == selected) GameLaunchPlanner.Create(testDirectory, testDirectory, result);
+            else RequireThrows(() => GameLaunchPlanner.Create(testDirectory, testDirectory, result), "wrong single-edition descriptor accepted");
+        }
+    }
+    File.WriteAllText(descriptorPath, System.Text.Json.JsonSerializer.Serialize(new { profiles = supported.Select(v => v.Id) }));
+    foreach (GameVersion version in supported)
+    {
+        var result = GameCompatibilityInspector.Classify(version.Hash, p => HasFile(version, p), p => HasDirectory(version, p));
+        var plan = GameLaunchPlanner.Create(testDirectory, testDirectory, result);
+        Require(plan.GameRoot == Path.GetFullPath(testDirectory), "game root was not preserved");
+    }
+    GameVersion malformedProbe = supported[0];
+    File.WriteAllText(descriptorPath, "{malformed");
+    RequireThrows(() => GameLaunchPlanner.Create(testDirectory, testDirectory,
+        GameCompatibilityInspector.Classify(malformedProbe.Hash, p => HasFile(malformedProbe, p), p => HasDirectory(malformedProbe, p))), "malformed descriptor accepted");
+    Console.WriteLine("Catalogue-driven allow/deny, marker, extra-locale and native-profile tests passed.");
+
+    // Launch plan: separate build and game folders, so a swapped path can't pass.
+    string planRoot = Path.Combine(testDirectory, "launch-plan");
+    string buildFolder = Path.Combine(planRoot, "build");
+    string gameFolder = Path.Combine(planRoot, "game");
+    string emptyBuildFolder = Path.Combine(planRoot, "empty-build");
+    Directory.CreateDirectory(buildFolder);
+    Directory.CreateDirectory(gameFolder);
+    Directory.CreateDirectory(emptyBuildFolder);
+    File.WriteAllText(Path.Combine(buildFolder, "fable_2.exe"), "synthetic fixture, not an executable");
+    var defaultEdition = new GameCompatibility("Default edition detected", "Supported.", true, GameVersions.DefaultProfile);
+
+    GameLaunchPlan launchPlan = GameLaunchPlanner.Create(buildFolder, gameFolder, defaultEdition);
+    Require(launchPlan.Executable == Path.Combine(Path.GetFullPath(buildFolder), "fable_2.exe"), "launch plan does not run the build folder's fable_2.exe");
+    Require(launchPlan.WorkingDirectory == Path.GetFullPath(buildFolder), "launch plan does not start in the build folder");
+    Require(launchPlan.GameRoot == Path.GetFullPath(gameFolder), "launch plan does not point at the game folder");
+    Require(launchPlan.Arguments.SequenceEqual(new[] { "--game_data_root=" + Path.GetFullPath(gameFolder) }),
+        "launch plan does not tell the game where a separate game folder is");
+    Require(GameLaunchPlanner.Create(buildFolder, buildFolder, defaultEdition).Arguments.Count == 0,
+        "launch plan passes a game folder although the game files are next to fable_2.exe");
+    Require(GameLaunchPlanner.Create(buildFolder, buildFolder + Path.DirectorySeparatorChar, defaultEdition).Arguments.Count == 0,
+        "a trailing separator made the launch plan treat the build folder as a separate game folder");
+
+    // It has a profile, so only the Supported flag can stop it.
+    var unsupportedGame = new GameCompatibility("Title update detected", "This title update is not supported.", false, GameVersions.DefaultProfile);
+    RequireThrowsMessage(() => GameLaunchPlanner.Create(buildFolder, gameFolder, unsupportedGame),
+        "This title update is not supported.", "unsupported game was launched, or its reason was not shown");
+    var supportedWithoutProfile = new GameCompatibility("Odd build detected", "No profile for this build.", true);
+    RequireThrowsMessage(() => GameLaunchPlanner.Create(buildFolder, gameFolder, supportedWithoutProfile),
+        "No profile for this build.", "game without a profile was launched, or its reason was not shown");
+    RequireThrowsMessage(() => GameLaunchPlanner.Create(emptyBuildFolder, gameFolder, defaultEdition),
+        "fable_2.exe was not found", "missing fable_2.exe was not reported");
+
+    // Inspect: the check the launcher runs on the selected game folder.
+    GameCompatibility emptyFolder = GameCompatibilityInspector.Inspect(gameFolder);
+    Require(emptyFolder.Label == "Content missing" && !emptyFolder.Supported, "game folder without default.xex was not reported");
+    byte[] fakeXex = Encoding.UTF8.GetBytes("not a real default.xex");
+    File.WriteAllBytes(Path.Combine(gameFolder, "default.xex"), fakeXex);
+    string fakeXexHash = Convert.ToHexString(SHA256.HashData(fakeXex)).ToLowerInvariant();
+    GameCompatibility unknownXex = GameCompatibilityInspector.Inspect(gameFolder);
+    Require(unknownXex.Label == "Unknown XEX build" && !unknownXex.Supported, "unknown default.xex was not reported");
+    Require(unknownXex.Message.Contains(fakeXexHash, StringComparison.Ordinal), "unknown default.xex message does not show its SHA-256");
+    Console.WriteLine("Launch plan paths and refusals, and the game folder check passed.");
+
+    // UpdateChecker: only a newer release from this repo counts as an update.
+    static string ReleaseJson(string tag, string page = "https://github.com/himdo/Fable-2-Recomp/releases/tag/x") =>
+        System.Text.Json.JsonSerializer.Serialize(new { tag_name = tag, html_url = page });
+    Require(UpdateChecker.FindUpdate("1.5.0", ReleaseJson("1.6.0"))?.Version == "1.6.0", "newer release was missed");
+    Require(UpdateChecker.FindUpdate("1.5.0", ReleaseJson("v1.10.0")) is not null, "versions were compared as text");
+    Require(UpdateChecker.FindUpdate("1.5.0", ReleaseJson("1.5.0")) is null, "same release counted as an update");
+    Require(UpdateChecker.FindUpdate("1.5", ReleaseJson("1.5.0")) is null, "1.5 and 1.5.0 were treated as different");
+    Require(UpdateChecker.FindUpdate("1.6.0", ReleaseJson("1.5.0")) is null, "older release counted as an update");
+    Require(UpdateChecker.FindUpdate("1.5.0-16-g55e38c4", ReleaseJson("1.5.0")) is null, "git describe version was misread");
+    Require(UpdateChecker.FindUpdate("1.5.0-16-g55e38c4", ReleaseJson("1.5.1")) is not null, "git describe version missed an update");
+    Require(UpdateChecker.FindUpdate("unknown", ReleaseJson("1.6.0")) is null, "unreadable version counted as outdated");
+    Require(UpdateChecker.FindUpdate("1.5.0", ReleaseJson("1.6.0", "https://example.com/releases/")) is null, "link outside the repo was accepted");
+    string versionFolder = Path.Combine(testDirectory, "version");
+    Directory.CreateDirectory(versionFolder);
+    Require(UpdateChecker.ReadInstalledVersion(versionFolder) is null, "missing build file gave a version");
+    File.WriteAllText(Path.Combine(versionFolder, "fable2_build.json"), "{\"profiles\":[]}");
+    Require(UpdateChecker.ReadInstalledVersion(versionFolder) is null, "local build gave a version");
+    File.WriteAllText(Path.Combine(versionFolder, "fable2_build.json"), "{\"version\":\"1.5.0\"}");
+    Require(UpdateChecker.ReadInstalledVersion(versionFolder) == "1.5.0", "packaged version was not read");
+    File.WriteAllText(Path.Combine(versionFolder, "fable2_build.json"), "{bad");
+    Require(UpdateChecker.ReadInstalledVersion(versionFolder) is null, "malformed build file gave a version");
+    Console.WriteLine("Update check tests passed.");
+
+    await ReleaseUpgradeTests.RunAsync(testDirectory);
+
+    // Fable2ConfigFile (the Advanced Options page config, fable2_config.toml).
+    string advPath = Path.Combine(testDirectory, "fable2_config.toml");
+    var advanced = new Fable2ConfigValues
+    {
+        KeyboardGamepadMap = "LMB:X,RMB:Y,Shift:A,E:A",
+        MouseLook = true,
+        MouseLookScale = 512,
+        MouseLookMode = "stick",
+        MouseAimMode = "detect",
+        MouseAimSens = 0.00125,
+        UnlockWebsite = true,
+        UnlockCe = false,
+        SkipIntroVideos = true,
+        HighTickRate = true,
+        HigherHfTickRate = false,
+        GuiEveryHfTick = false,
+        Interpolation = false,
+        DisableMotionBlur = true,
+        DisableMsaa = true,
+        RealtimeTextureMorphing = true,
+        HeroDogTextureReadback = false,
+        HotFuncYieldEvery = 4,
+        PhotoModeEnabled = false,
+        PhotoModeToggleKey = "F7",
+        PhotoModeScreenshotKey = "P",
+        PhotoModeGamepadToggle = "Back + Start",
+        PhotoModeMoveSpeed = 8.0,
+        PhotoModeMouseSensitivity = 0.005,
+        PhotoModeMaxDistance = 25.0,
+        PhotoModeScreenshotFolder = @"D:\Photos\Fable 2",
+    };
+    Fable2ConfigFile.Write(advPath, advanced);
+    string writtenAdv = File.ReadAllText(advPath);
+    Require(writtenAdv.Contains("config_version = 1"), "config_version was not written");
+    var readBack = Fable2ConfigFile.Read(advPath);
+    Require(readBack.MouseLook, "mouse look roundtrip failed");
+    Require(readBack.MouseLookScale == 512, "mouse scale roundtrip failed");
+    Require(readBack.MouseLookMode == "stick", "mouse look mode roundtrip failed");
+    Require(writtenAdv.Contains("mouse_look_mode = \"stick\""), "mouse_look_mode is not a TOML string");
+    Require(!writtenAdv.Contains("direct_mouse_look"), "the old direct_mouse_look key was written");
+    Require(readBack.MouseAimMode == "detect", "mouse aim mode roundtrip failed");
+    Require(writtenAdv.Contains("mouse_aim_mode = \"detect\""), "mouse_aim_mode is not a TOML string");
+    Require(readBack.MouseAimSens == 0.00125, "mouse aim sensitivity roundtrip failed");
+    Require(writtenAdv.Contains("mouse_aim_sens = 0.00125"), "mouse_aim_sens is not a TOML float");
+    Require(!readBack.UnlockCe, "unlock_ce roundtrip failed");
+    Require(readBack.SkipIntroVideos, "skip_intro_videos roundtrip failed");
+    Require(readBack.DisableMotionBlur, "disable_motion_blur roundtrip failed");
+    Require(readBack.DisableMsaa, "disable_msaa roundtrip failed");
+    Require(readBack.HighTickRate, "high_tick_rate roundtrip failed");
+    Require(!readBack.HigherHfTickRate, "higher_hf_tick_rate roundtrip failed");
+    Require(!readBack.GuiEveryHfTick, "gui_every_hf_tick roundtrip failed");
+    Require(!readBack.Interpolation, "interpolation roundtrip failed");
+    Require(readBack.HotFuncYieldEvery == 4, "hotfunc_yield_every roundtrip failed");
+    Require(writtenAdv.Contains("[perf]"), "[perf] section was not written");
+    Require(writtenAdv.Contains("[photo_mode]"), "[photo_mode] section was not written");
+    Require(!readBack.PhotoModeEnabled, "photo_mode.enabled roundtrip failed");
+    Require(readBack.PhotoModeToggleKey == "F7", "photo_mode.toggle_key roundtrip failed");
+    Require(readBack.PhotoModeScreenshotKey == "P", "photo_mode.screenshot_key roundtrip failed");
+    Require(readBack.PhotoModeGamepadToggle == "Back + Start", "photo_mode.gamepad_toggle roundtrip failed");
+    Require(readBack.PhotoModeMoveSpeed == 8.0, "photo_mode.move_speed roundtrip failed");
+    Require(readBack.PhotoModeMouseSensitivity == 0.005, "photo_mode.mouse_sensitivity roundtrip failed");
+    Require(readBack.PhotoModeMaxDistance == 25.0, "photo_mode.max_distance roundtrip failed");
+    Require(readBack.PhotoModeScreenshotFolder == @"D:\Photos\Fable 2", "photo_mode.screenshot_folder roundtrip failed");
+    Require(writtenAdv.Contains("move_speed = 8.0"), "photo_mode.move_speed must stay a TOML float");
+    // Older files have gamepad_toggle as a boolean (true = Guide, false = off).
+    string legacyPath = Path.Combine(testDirectory, "legacy_photo.toml");
+    File.WriteAllText(legacyPath, "[photo_mode]\ngamepad_toggle = true\n");
+    Require(Fable2ConfigFile.Read(legacyPath).PhotoModeGamepadToggle == "Guide", "legacy gamepad_toggle = true");
+    File.WriteAllText(legacyPath, "[photo_mode]\ngamepad_toggle = false\n");
+    Require(Fable2ConfigFile.Read(legacyPath).PhotoModeGamepadToggle == "Off", "legacy gamepad_toggle = false");
+    List<KeybindEntry> parsed = Fable2ConfigFile.ParseKeybinds(readBack.KeyboardGamepadMap);
+    Require(parsed.Count == 4, "keybind parse count failed");
+    Require(parsed[0].Key == "LMB" && parsed[0].Button == "X" && parsed[3].Key == "E" && parsed[3].Button == "A",
+        "keybind parse failed");
+    Require(string.Equals(Fable2ConfigFile.BuildKeybinds(Fable2ConfigFile.ParseKeybinds("LMB:X,E:A")), "LMB:X,E:A"),
+        "keybind build roundtrip failed");
+    Require(string.IsNullOrEmpty(Fable2ConfigFile.BuildKeybinds(Fable2ConfigFile.ParseKeybinds(""))),
+        "empty map should build to empty");
+    // Second write: update a value and preserve unknown sections/keys.
+    File.AppendAllText(advPath, "\n[custom_section]\nsome_key = \"keep me\"\n");
+    advanced.MouseLookScale = 1024;
+    Fable2ConfigFile.Write(advPath, advanced);
+    string advContent = File.ReadAllText(advPath);
+    Require(advContent.Contains("mouse_look_scale = 1024"), "mouse scale update failed");
+    Require(advContent.Contains("[custom_section]") && advContent.Contains("some_key = \"keep me\""),
+        "unknown section/keys not preserved");
+    Require(Fable2ConfigFile.Read(advPath).MouseLookScale == 1024, "mouse scale re-read failed");
+    Require(File.Exists(advPath + ".launcher-backup"), "fable2_config backup missing");
+    // mouse_look_mode: unknown values fall back to "direct"; the old
+    // direct_mouse_look key isn't managed, so a save leaves its line alone.
+    string modePath = Path.Combine(testDirectory, "fable2_config_mode.toml");
+    File.WriteAllText(modePath, "config_version = 1\n[input]\nmouse_look_mode = 'fps'\ndirect_mouse_look = true\n");
+    var modeValues = Fable2ConfigFile.Read(modePath);
+    Require(modeValues.MouseLookMode == "direct", "unknown mouse_look_mode did not fall back to direct");
+    Fable2ConfigFile.Write(modePath, modeValues);
+    string modeContent = File.ReadAllText(modePath);
+    Require(modeContent.Contains("mouse_look_mode = \"direct\""), "mouse_look_mode was not rewritten");
+    Require(modeContent.Contains("direct_mouse_look = true"), "the old direct_mouse_look line was changed");
+    // mouse_aim_mode: read in any case, like the game; unknown values fall back
+    // to "both". The aim keys the launcher doesn't show are left alone.
+    string aimPath = Path.Combine(testDirectory, "fable2_config_aim.toml");
+    File.WriteAllText(aimPath, "config_version = 1\n[input]\nmouse_aim_mode = \"RMB\"\nmouse_aim_invert_y = true\n");
+    var aimValues = Fable2ConfigFile.Read(aimPath);
+    Require(aimValues.MouseAimMode == "rmb", "mouse_aim_mode was not read in any case");
+    Require(aimValues.MouseAimSens == 0.0007, "a missing mouse_aim_sens did not keep its default");
+    Fable2ConfigFile.Write(aimPath, aimValues);
+    string aimContent = File.ReadAllText(aimPath);
+    Require(aimContent.Contains("mouse_aim_mode = \"rmb\""), "mouse_aim_mode was not rewritten");
+    Require(aimContent.Contains("mouse_aim_sens = 0.0007"), "a missing mouse_aim_sens was not added");
+    Require(aimContent.Contains("mouse_aim_invert_y = true"), "the unmanaged mouse_aim_invert_y line was changed");
+    File.WriteAllText(aimPath, "config_version = 1\n[input]\nmouse_aim_mode = \"always\"\n");
+    Require(Fable2ConfigFile.Read(aimPath).MouseAimMode == "both", "unknown mouse_aim_mode did not fall back to both");
+    Console.WriteLine("Advanced options (fable2_config.toml) roundtrip and preservation passed.");
+
+    if (args.Length > 0)
+    {
+        GameCompatibility compatibility = GameCompatibilityInspector.Inspect(args[0]);
+        Console.WriteLine($"Compatibility probe: {compatibility.Label} — {compatibility.Message}");
+        if (args.Contains("--expect-german-goty", StringComparer.OrdinalIgnoreCase))
+            Require(compatibility.Label == "German GOTY detected", "German GOTY profile was not recognized");
+    }
+}
+finally
+{
+    Directory.Delete(testDirectory, recursive: true);
+}
+
+static void Require(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+static void RequireThrows(Action action, string message)
+{
+    try { action(); }
+    catch { return; }
+    throw new InvalidOperationException(message);
+}
+
+// Like RequireThrows, but the error must also say `expected`, so a different
+// failure (a crash, say) can't pass in its place.
+static void RequireThrowsMessage(Action action, string expected, string message)
+{
+    try { action(); }
+    catch (InvalidOperationException ex)
+    {
+        if (ex.Message.Contains(expected, StringComparison.Ordinal)) return;
+        throw new InvalidOperationException(message + " (got: " + ex.Message + ")");
+    }
+    throw new InvalidOperationException(message);
+}
+
+// GDFX directory entry: u32 unknown, u32 sector, u32 size, u8 attributes,
+// u8 nameLen, name bytes (little-endian, per tools/x360extract/Gdfx.cs).
+static void WriteGdfxEntry(Stream stream, uint sector, uint size, byte attributes, string name)
+{
+    byte[] nameBytes = Encoding.ASCII.GetBytes(name);
+    stream.Write(BitConverter.GetBytes(0u));
+    stream.Write(BitConverter.GetBytes(sector));
+    stream.Write(BitConverter.GetBytes(size));
+    stream.WriteByte(attributes);
+    stream.WriteByte((byte)nameBytes.Length);
+    stream.Write(nameBytes);
+    // Entries are 4-byte aligned in GDFX directories.
+    int padding = (4 - (14 + nameBytes.Length) % 4) % 4;
+    for (int i = 0; i < padding; i++) stream.WriteByte(0);
+}
