@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -24,5 +25,11 @@ class StartupDrawScale {
   std::array<SavedFlag, 4> saved_;
   void Restore();
 };
+
+#ifdef FABLE2_RUST_HOST
+std::array<uint32_t, 2> AppliedResolution();
+std::array<uint32_t, 2> RequestedResolution();
+bool SaveResolution(uint32_t width, uint32_t height);
+#endif
 
 }  // namespace fable2::scene_resolution

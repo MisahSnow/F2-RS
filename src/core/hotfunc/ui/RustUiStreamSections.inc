@@ -1,0 +1,15 @@
+UI_ENTRY(0x82BC10A0, ProcessAndProcessAndProcess68_82BC10A0, LoadStream)
+UI_ENTRY(0x82BC12A0, ProcessAndProcessAndProcess69_82BC12A0, ReadHeader)
+UI_ENTRY(0x82BC1560, ProcessAndProcessAndProcess70_82BC1560, ReadStorageLayout)
+UI_ENTRY(0x82BC1968, ProcessAndProcessAndProcess71_82BC1968, ReadNodes)
+UI_ENTRY(0x82BC1DF8, ProcessAndProcessAndProcess72_82BC1DF8, ReadIndexGroups)
+UI_ENTRY(0x82BC1FB8, ProcessAndProcessAndProcess73_82BC1FB8, ReadEvents)
+UI_ENTRY(0x82BC2328, ProcessAndProcessAndProcess74_82BC2328, ReadDefinitions)
+UI_ENTRY(0x82BC26D0, ProcessAndProcessAndProcess75_82BC26D0, ReadBindings)
+
+
+UI_ENTRY(0x82BC4978, ProcessAndProcessAndProcess87_82BC4978, LoadNestedStream)
+UI_ENTRY(0x82BC4A78, ProcessAndProcessAndProcess88_82BC4A78, ReadNestedHeader)
+UI_ENTRY(0x82BC4C90, ProcessAndProcessAndProcess89_82BC4C90, ReserveNestedStream)
+UI_ENTRY(0x82BC4D98, ProcessAndProcessAndProcess90_82BC4D98, ReadNestedNodes)
+UI_ENTRY(0x82BC5330, ProcessAndProcessAndProcess91_82BC5330, ReadNestedLinks)

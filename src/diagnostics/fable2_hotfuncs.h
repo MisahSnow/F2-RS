@@ -134,23 +134,49 @@ inline void start_writer() {
 
 }  // namespace fable2::hotfuncs
 
-#define FABLE2_HOT_HOOK(SYM, IDX)                                              \
-  extern "C" void SYM(PPCContext& ctx, uint8_t* base) {                        \
-    if (fable2::hotfuncs::enabled()) {                                         \
-      fable2::hotfuncs::tick(fable2::hotfuncs::IDX);                           \
-      fable2::hotfuncs::start_writer();                                        \
-    }                                                                          \
-    if (fable2::uir::hook(#SYM, ctx, base)) return;                             \
-    __imp__##SYM(ctx, base);                                                    \
+#define FABLE2_HOT_HOOK_TO(SYM, IDX, TARGET)                              \
+  extern "C" void SYM(PPCContext& ctx, uint8_t* base) {                   \
+    if (fable2::hotfuncs::enabled()) {                                    \
+      fable2::hotfuncs::tick(fable2::hotfuncs::IDX);                      \
+      fable2::hotfuncs::start_writer();                                   \
+    }                                                                     \
+    if (fable2::uir::hook(#SYM, ctx, base)) return;                       \
+    TARGET(ctx, base);                                                    \
   }
 
+#define FABLE2_HOT_HOOK(SYM, IDX) FABLE2_HOT_HOOK_TO(SYM, IDX, __imp__##SYM)
+
 // Note: UIText_FrameRender is owned by fable2_heap_scan.h; not hooked here.
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_render_text_frame);
+extern "C" REX_FUNC(UIText_FrameRenderIter) {
+  if (fable2::hotfuncs::enabled()) {
+    fable2::hotfuncs::tick(fable2::hotfuncs::kUIText_FrameRenderIter);
+    fable2::hotfuncs::start_writer();
+  }
+  if (fable2::uir::hook("UIText_FrameRenderIter", ctx, base)) return;
+  fable2_rust_render_text_frame(ctx, base);
+}
+#else
 FABLE2_HOT_HOOK(UIText_FrameRenderIter, kUIText_FrameRenderIter)
+#endif
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_render_current_text);
+extern "C" REX_FUNC(fable2_rust_render_current_text_object);
+FABLE2_HOT_HOOK_TO(UIText_RenderCurrent, kUIText_RenderCurrent, fable2_rust_render_current_text)
+FABLE2_HOT_HOOK_TO(UIText_RenderCurrentObject, kUIText_RenderCurrentObject, fable2_rust_render_current_text_object)
+#else
 FABLE2_HOT_HOOK(UIText_RenderCurrent, kUIText_RenderCurrent)
 FABLE2_HOT_HOOK(UIText_RenderCurrentObject, kUIText_RenderCurrentObject)
+#endif
 // UIText_RenderSegment / UIFont_EmitGlyphQuad / UIFont_LookupGlyph are
 // owned by fable2_text_append.h (probe + append).
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_font_render_glyph);
+FABLE2_HOT_HOOK_TO(UIFont_RenderGlyph, kUIFont_RenderGlyph, fable2_rust_font_render_glyph)
+#else
 FABLE2_HOT_HOOK(UIFont_RenderGlyph, kUIFont_RenderGlyph)
+#endif
 FABLE2_HOT_HOOK(ProcessAndProcessAndProcess563_82A6EF40, kSub_82A6EF40)
 FABLE2_HOT_HOOK(sub_82A8D2D0, kSub_82A8D2D0)
 FABLE2_HOT_HOOK(sub_82CA38C8, kSub_82CA38C8)

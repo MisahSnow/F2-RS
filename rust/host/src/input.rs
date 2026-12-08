@@ -8,7 +8,7 @@ pub struct Binding {
     sign: i8,
 }
 
-fn trim_name(mut name: &[u8]) -> &[u8] {
+pub(super) fn trim_name(mut name: &[u8]) -> &[u8] {
     while matches!(name.first(), Some(b' ' | b'\t')) {
         name = &name[1..];
     }
@@ -81,7 +81,7 @@ fn controller_target(name: &[u8]) -> Binding {
     target
 }
 
-fn mouse_alias(name: &[u8]) -> u16 {
+pub(super) fn mouse_alias(name: &[u8]) -> u16 {
     let mut upper = [0; 11];
     let len = upper_name(name, &mut upper);
     match &upper[..len] {
@@ -92,6 +92,35 @@ fn mouse_alias(name: &[u8]) -> u16 {
         b"XMB2" | b"XBUTTON2" | b"SIDEBUTTON2" => 6,
         _ => 0,
     }
+}
+
+pub(super) fn prompt_target(name: &[u8]) -> Option<&'static str> {
+    let target = controller_target(name);
+    Some(
+        match (target.button, target.trigger, target.axis, target.sign) {
+            (0x1000, _, _, _) => "a",
+            (0x2000, _, _, _) => "b",
+            (0x4000, _, _, _) => "x",
+            (0x8000, _, _, _) => "y",
+            (0x0100, _, _, _) => "lb",
+            (0x0200, _, _, _) => "rb",
+            (0x0001, _, _, _) => "up",
+            (0x0002, _, _, _) => "down",
+            (0x0004, _, _, _) => "left",
+            (0x0008, _, _, _) => "right",
+            (0x0010, _, _, _) => "pause",
+            (0x0020, _, _, _) => "select",
+            (0x0040, _, _, _) => "l3",
+            (0x0080, _, _, _) => "r3",
+            (_, b'L', _, _) => "lt",
+            (_, b'R', _, _) => "rt",
+            (_, _, 2, 1) => "stickup",
+            (_, _, 2, -1) => "stickdown",
+            (_, _, 1, -1) => "stickleft",
+            (_, _, 1, 1) => "stickright",
+            _ => return None,
+        },
+    )
 }
 
 type ResolveKey = unsafe extern "C" fn(*mut std::ffi::c_void, *const u8, usize) -> u16;

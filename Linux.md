@@ -1,18 +1,13 @@
 # Building and playing on Linux
 
-The game builds as a native x86-64 Linux executable and renders with Vulkan.
-It is not Proton or Wine. Linux support is new: there is no launcher yet, so
-setup is done from a terminal, and you need a controller (see
-[Known limitations](#known-limitations)).
-
-Tested on Nobara 44 (KDE Plasma, Wayland) with a Ryzen 5 7600 and an RTX 3060
-Ti on the NVIDIA proprietary driver: intro, new game, the opening chapters,
-combat and saving, at the game's 30 fps lock and at 60 fps. An earlier version
-was also run on Linux Mint 22.3 with an AMD GPU (Mesa RADV).
+F2-RS runs natively on x86-64 Linux with Vulkan. The prebuilt archive needs
+an x86-64-v2 CPU, a Vulkan driver, glibc 2.44 or newer, and libstdc++ with
+`GLIBCXX_3.4.36`. Extract it, add your GOTY game files, and run `./run.sh`.
+The steps below build the game from source on your own Linux userspace.
 
 ## 1. Install the tools
 
-You need Clang 20 (Clang 22 is untested), lld, CMake 3.25 or newer, Ninja,
+You need Clang and lld, CMake 3.25 or newer, Ninja, Rust 1.88 or newer,
 Python 3, Git, the .NET 8 SDK (for the disc extractor), a GPU with a working
 Vulkan driver, and the development headers SDL3 is built against.
 
@@ -135,21 +130,14 @@ Everything the game writes goes next to the executable, in
 
 ## Settings
 
-There is no launcher on Linux yet, so settings are set by hand. Each setting
-can be given on the command line (`./run.sh --name=value`) or written as
-`name = value` in `out/build/linux-amd64-release/fable_2.toml` (create the
-file if it does not exist). The command line takes priority.
+Open **Pause → Options → Graphics** to change resolution, gameplay FPS,
+display mode, monitor, VSync, and image quality. Choices that need a restart
+are marked in the menu. Gameplay FPS choices manage guest vblank pacing
+separately from display VSync.
 
-**60 fps.** The game locks itself to 30 fps by default. These are the same
-values the Windows launcher writes for a 60 fps limit:
-
-```toml
-frame_limit = 60
-guest_vblank_pacing = false
-```
-
-Other limits follow the same pattern (for example `frame_limit = 120`, or `0`
-for unlimited); only 30 and 60 fps have been tested on Linux.
+You can also pass ReXGlue settings on the command line
+(`./run.sh --name=value`) or write them as `name = value` in the
+`fable_2.toml` next to the executable. Command-line values take priority.
 
 **Skip the intro videos:** set `skip_intro_videos = true` under `[patches]`
 in `fable2_config.toml`.
@@ -162,20 +150,11 @@ on Linux: start-up can then stall on a white window.
 
 ## Known limitations
 
-- **You need a controller.** Keyboard and mouse controls, and the keyboard
-  shortcuts (photo mode keys, the F5 Lua runner, the F9 console), are
-  Windows-only for now.
-- **No launcher.** Extraction and settings are done by hand (steps 3 and
-  "Settings" above).
-- **Some D3D12 renderer fixes are not on Vulkan yet:** skipping depth
-  transfers (`skip_depth_clear_transfers`), the frame-start GPU sync
-  (`gpu_sync_at_frame_start`) and the dog-fur depth bias. The log reports
-  these as missing; the game runs without them.
-- **The window opens slowly on Wayland.** Start-up shows a white window for
-  roughly 5 to 25 seconds before the first video, and on KDE Plasma the
-  window can grow slowly to full screen while the game loads. If it bothers
-  you, `SDL_VIDEODRIVER=x11 ./run.sh` runs through XWayland, where the window
-  opens at full size straight away.
+- Keyboard and mouse presets are configured in `fable2_config.toml`; the
+  game also supports a controller.
+- Startup time varies with local shader caches and the graphics driver.
+  Use `SDL_VIDEODRIVER=x11 ./run.sh` to run through XWayland when your Wayland
+  session has window placement or presentation trouble.
 - **Do not force strict vsync** with `vulkan_allow_present_mode_immediate`,
   `vulkan_allow_present_mode_mailbox` and
   `vulkan_allow_present_mode_fifo_relaxed` all set to `false`. On NVIDIA with

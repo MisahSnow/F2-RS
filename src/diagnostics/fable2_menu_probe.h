@@ -23,21 +23,44 @@
 #include "fable2_ui_render_probe.h"
 
 extern "C" void __imp__FrontMenu_InputEvent(PPCContext& ctx, uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_queue_menu_event);
+#endif
+
 extern "C" void FrontMenu_InputEvent(PPCContext& ctx, uint8_t* base) {
   if (fable2::uir::hook("FrontMenu_InputEvent", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_queue_menu_event(ctx, base);
+#else
   __imp__FrontMenu_InputEvent(ctx, base);
+#endif
 }
 
 extern "C" void __imp__FrontMenu_PollEventQueue(PPCContext& ctx,
                                                 uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_poll_menu_events);
+#endif
+
 extern "C" void FrontMenu_PollEventQueue(PPCContext& ctx, uint8_t* base) {
   if (fable2::uir::hook("FrontMenu_PollEventQueue", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_poll_menu_events(ctx, base);
+#else
   __imp__FrontMenu_PollEventQueue(ctx, base);
+#endif
 }
 
 extern "C" void __imp__FrontMenu_EnsureElement(PPCContext& ctx,
                                                uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_ensure_front_menu_element);
+#endif
 extern "C" void FrontMenu_EnsureElement(PPCContext& ctx, uint8_t* base) {
   if (fable2::uir::hook("FrontMenu_EnsureElement", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_ensure_front_menu_element(ctx, base);
+#else
   __imp__FrontMenu_EnsureElement(ctx, base);
+#endif
 }

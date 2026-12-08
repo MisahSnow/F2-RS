@@ -1,0 +1,13 @@
+UI_ENTRY(0x82C09500, ProcessAndProcessAndProcess1741_82C09500, ConsumeEvent)
+UI_ENTRY(0x82C09680, sub_82C09680, Discard)
+UI_ENTRY(0x82C097D0, ProcessAndProcessAndProcess2289_82C097D0, Append)
+UI_HOOK(0x82C09B50, UITextElement_GrowBuffer, fable2_rust_grow_text_buffer)
+UI_ENTRY(0x82C09C80, ProcessAndProcessAndProcess2383_82C09C80, Destroy)
+UI_ENTRY(0x82C09DD8, ProcessAndProcessAndProcess1561_82C09DD8, Prune)
+UI_ENTRY(0x82C09F00, ProcessAndProcessAndProcess2290_82C09F00, Reserve)
+UI_ENTRY(0x82C0B768, ProcessAndVcallAndProcess10_82C0B768, AssignInterface)
+
+UI_CALLEE(ProcessAndProcessAndProcess2419_82C51E20, RemoveNode)
+UI_CALLEE(ProcessAndProcessAndProcess2330_82C51DB8, AppendNode)
+UI_CALLEE(AllocateChecked3_82333F78, AllocateArray)
+UI_CALLEE(CheckedCopy_82CA3808, CopyArray)

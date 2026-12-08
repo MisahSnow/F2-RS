@@ -14,10 +14,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <thread>
 #include <utility>
@@ -25,6 +28,12 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#endif
+#if defined(__linux__)
+#include <dlfcn.h>
+#endif
+#if defined(__linux__) || defined(_WIN32)
+#include <SDL3/SDL.h>
 #endif
 
 #include "alloc_watch.h"
@@ -38,6 +47,9 @@
 #include "fable2_keycap_swap.h"
 #include "fable2_patches.h"
 #include "fable2_shader_bank.h"
+#if defined(__linux__) || (defined(_WIN32) && defined(FABLE2_RUST_HOST))
+#include "fable2_startup_screen.h"
+#endif
 #include "prompt_textures.h"
 // #include "fable2_deadbeef_overlay.h"
 // 30fps-cap instrumentation (writes fps_probe.log next to the exe). Disabled
@@ -66,6 +78,10 @@ void record_a_press(std::int64_t ms);
 #endif  // FABLE2_REMOTE_CONTROL
 #include "xex_verify.h"
 #include "game_branding.h"
+
+#if defined(__linux__) && defined(FABLE2_RUST_HOST)
+extern "C" bool fable2_move_niri_window(const char*, const char*, const char*);
+#endif
 
 namespace {
 // The `screenshot` command reads the game's rendered frame from the renderer's
@@ -114,36 +130,151 @@ class Fable2App : public rex::ReXApp {
   // OnCreateDialogs, released in OnShutdown (before the SDK drops the drawer).
   std::unique_ptr<fable2::photomode::PhotoModeDialog> photo_dialog_;
 
-#if defined(__linux__)
-  class ShaderWarmupDialog final : public rex::ui::ImGuiDialog {
-   public:
-    explicit ShaderWarmupDialog(rex::ui::ImGuiDrawer* drawer) : ImGuiDialog(drawer) {}
+#if defined(__linux__) || (defined(_WIN32) && defined(FABLE2_RUST_HOST))
+  std::unique_ptr<fable2::startup::Screen> startup_screen_;
+#endif
+#if defined(__linux__) || defined(_WIN32)
+  std::string gpu_plugin_name_;
+  SDL_WindowID menu_window_id_ = 0;
+#if defined(__linux__) && defined(FABLE2_RUST_HOST)
+  bool checked_startup_monitor_ = false;
 
-   private:
-    void OnDraw(ImGuiIO& io) override {
-      auto* draw = ImGui::GetForegroundDrawList();
-      draw->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(15, 19, 24, 255));
-      auto* font = ImGui::GetFont();
-      const float scale = std::clamp(io.DisplaySize.y / 720.0f, 0.85f, 2.0f);
-      const auto centered = [&](const char* text, float font_size, float vertical, ImU32 color) {
-        font_size *= scale;
-        const auto size = font->CalcTextSizeA(font_size, io.DisplaySize.x, 0.0f, text);
-        const auto position = ImVec2((io.DisplaySize.x - size.x) * 0.5f,
-                                     io.DisplaySize.y * vertical - size.y * 0.5f);
-        draw->AddText(font, font_size, position, color, text);
-      };
-      centered("Fable II", 34.0f, 0.44f, IM_COL32(238, 211, 155, 255));
-      centered("Preparing shaders", 19.0f, 0.50f, IM_COL32(237, 236, 230, 255));
+  void MoveMenuWindowOnNiri(int monitor) const {
+    if (monitor <= 0 || !std::getenv("NIRI_SOCKET")) return;
+    SDL_Window* sdl_window = SDL_GetWindowFromID(menu_window_id_);
+    if (!sdl_window || !(SDL_GetWindowFlags(sdl_window) & SDL_WINDOW_INPUT_FOCUS)) return;
+    int count = 0;
+    SDL_DisplayID* displays = SDL_GetDisplays(&count);
+    const SDL_DisplayID output = displays && monitor <= count ? displays[monitor - 1] : 0;
+    SDL_free(displays);
+    if (!output || output == SDL_GetDisplayForWindow(sdl_window)) return;
+    const char* name = SDL_GetDisplayName(output);
+    if (!name) return;
+    const std::string connector(std::string_view(name).substr(0, std::string_view(name).find(' ')));
+    const char* app_id = std::getenv("SDL_APP_ID");
+    if (!app_id) app_id = SDL_GetAppMetadataProperty(SDL_PROP_APP_METADATA_IDENTIFIER_STRING);
+    if (!app_id) app_id = "fable_2";
+    if (fable2_move_niri_window(app_id, SDL_GetWindowTitle(sdl_window), connector.c_str())) {
+      REXSYS_INFO("[graphics options] moved window to {} through Niri", connector);
     }
-  };
+  }
 
-  std::unique_ptr<ShaderWarmupDialog> shader_warmup_dialog_;
+  void ApplyStartupMonitor() {
+    if (checked_startup_monitor_) return;
+    SDL_Window* sdl_window = SDL_GetWindowFromID(menu_window_id_);
+    if (!sdl_window || !(SDL_GetWindowFlags(sdl_window) & SDL_WINDOW_INPUT_FOCUS)) return;
+    checked_startup_monitor_ = true;
+    MoveMenuWindowOnNiri(window()->GetMonitor());
+  }
+#endif
 
+  void RefreshMenuDisplay() const {
+    SDL_Window* sdl_window = SDL_GetWindowFromID(menu_window_id_);
+    if (!sdl_window) return;
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(sdl_window);
+    const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr;
+    double hz = 0.0;
+    if (mode) {
+      hz = mode->refresh_rate_numerator > 0 && mode->refresh_rate_denominator > 0
+               ? double(mode->refresh_rate_numerator) / mode->refresh_rate_denominator
+               : mode->refresh_rate;
+    }
+    const double millihz = hz * 1000.0;
+    fable2::fitwindow::SetMenuDisplayRefresh(
+        millihz > 0.0 && millihz <= std::numeric_limits<int32_t>::max()
+            ? int32_t(std::lround(millihz))
+            : 0);
+  }
+
+  static bool SDLCALL OnMenuDisplayEvent(void* userdata, SDL_Event* event) {
+    // SDL can deliver pushed events on other threads. Its video APIs are UI-thread only.
+    if (!SDL_IsMainThread()) return true;
+    auto& app = *static_cast<Fable2App*>(userdata);
+    switch (event->type) {
+      case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+        if (event->window.windowID == app.menu_window_id_) app.RefreshMenuDisplay();
+        break;
+      case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+        app.RefreshMenuDisplay();
+        break;
+#if defined(__linux__) && defined(FABLE2_RUST_HOST)
+      case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        if (event->window.windowID == app.menu_window_id_) {
+          app.app_context().CallInUIThreadDeferred([self = &app] { self->ApplyStartupMonitor(); });
+        }
+        break;
+#endif
+#ifdef FABLE2_RUST_HOST
+      case SDL_EVENT_DISPLAY_ADDED:
+      case SDL_EVENT_DISPLAY_REMOVED:
+        fable2::graphics_settings::RefreshDisplays();
+        app.RefreshMenuDisplay();
+        break;
+#endif
+    }
+    return true;
+  }
+
+  void WatchMenuDisplay() {
+#ifdef FABLE2_RUST_HOST
+    fable2::graphics_settings::RefreshDisplays();
+#endif
+    // ReXApp owns one SDL window, already opened when OnPostSetup runs.
+    int count = 0;
+    SDL_Window** windows = SDL_GetWindows(&count);
+    if (windows && count == 1) menu_window_id_ = SDL_GetWindowID(windows[0]);
+    SDL_free(windows);
+    if (!menu_window_id_) return;
+    if (!SDL_AddEventWatch(OnMenuDisplayEvent, this)) {
+      REXSYS_WARN("[menu pacing] could not watch for display changes: {}", SDL_GetError());
+    }
+    RefreshMenuDisplay();
+#if defined(__linux__) && defined(FABLE2_RUST_HOST)
+    app_context().CallInUIThreadDeferred([this] { ApplyStartupMonitor(); });
+    rex::cvar::RegisterChangeCallback("monitor", [this](std::string_view, std::string_view value) {
+      int monitor = 0;
+      const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), monitor);
+      if (error == std::errc{} && end == value.data() + value.size()) {
+        app_context().CallInUIThreadDeferred([this, monitor] { MoveMenuWindowOnNiri(monitor); });
+      }
+    });
+#endif
+  }
+
+  void InstallMenuGraphicsHooks() {
+    // The SDK keeps the active graphics plugin loaded for the life of the app.
+    for (const char* suffix : {"", "d", "rd"}) {
+#ifdef _WIN32
+      const auto path = rex::filesystem::GetExecutableFolder() /
+                        ("rexgpu-" + gpu_plugin_name_ + suffix + ".dll");
+      HMODULE library = GetModuleHandleW(path.c_str());
+      if (!library) continue;
+      auto bypass = reinterpret_cast<void (*)(bool)>(
+          GetProcAddress(library, "rex_gpu_set_swap_post_effect_bypass"));
+      auto set_frame_limit = reinterpret_cast<void (*)(int32_t)>(
+          GetProcAddress(library, "rex_gpu_set_frame_limit_override_millihz"));
+#else
+      const auto path = rex::filesystem::GetExecutableFolder() /
+                        ("librexgpu-" + gpu_plugin_name_ + suffix + ".so");
+      void* library = dlopen(path.c_str(), RTLD_NOW | RTLD_NOLOAD);
+      if (!library) continue;
+      auto bypass = reinterpret_cast<void (*)(bool)>(
+          dlsym(library, "rex_gpu_set_swap_post_effect_bypass"));
+      auto set_frame_limit = reinterpret_cast<void (*)(int32_t)>(
+          dlsym(library, "rex_gpu_set_frame_limit_override_millihz"));
+      dlclose(library);
+#endif
+      fable2::fitwindow::SetMenuPostEffectBypass(bypass);
+      fable2::fitwindow::SetMenuFrameLimitOverride(set_frame_limit);
+      break;
+    }
+  }
+
+#endif
+
+#if defined(__linux__) || (defined(_WIN32) && defined(FABLE2_RUST_HOST))
   bool OnBeginShaderWarmup() override {
-    if (imgui_drawer() && window()) {
-      shader_warmup_dialog_ = std::make_unique<ShaderWarmupDialog>(imgui_drawer());
-      window()->RequestPaint();
-    }
+    if (startup_screen_) startup_screen_->SetStage(fable2::startup::Stage::Shaders);
     return true;
   }
 
@@ -152,7 +283,7 @@ class Fable2App : public rex::ReXApp {
   }
 
   void OnEndShaderWarmup() override {
-    shader_warmup_dialog_.reset();
+    if (startup_screen_) startup_screen_->SetStage(fable2::startup::Stage::Title);
   }
 #endif
 
@@ -164,6 +295,9 @@ class Fable2App : public rex::ReXApp {
   //   --gpu_plugin=xenos            D3D12 (default)
   //   --gpu_plugin=xenos-vulkan     Vulkan
   bool ConstructRuntime(const rex::PathConfig& paths) override {
+#if defined(FABLE2_RUST_HOST)
+    fable2::graphics_settings::InitializeGameplayLimit();
+#endif
     fable2::scene_resolution::StartupDrawScale scene_resolution;
     return rex::ReXApp::ConstructRuntime(paths);
   }
@@ -175,6 +309,9 @@ class Fable2App : public rex::ReXApp {
     }
     std::string plugin = config.gpu_plugin.empty() ? "xenos" : config.gpu_plugin;
     config.gpu_plugin = plugin;
+#if defined(__linux__) || defined(_WIN32)
+    gpu_plugin_name_ = plugin;
+#endif
     if (plugin == "xenos-vulkan") {
       // Load the source-built plugin and force the Vulkan backend. It is
       // compiled with both D3D12 and Vulkan; the default "any" would pick
@@ -223,6 +360,10 @@ class Fable2App : public rex::ReXApp {
         if (window()) window()->RequestClose();
       });
     });
+#if defined(__linux__) || defined(_WIN32)
+    InstallMenuGraphicsHooks();
+    WatchMenuDisplay();
+#endif
     // Render at the window's aspect ratio (src/core/fable2_fit_window.h).
     fable2::fitwindow::Install(runtime()->memory(), window());
     // Direct mouse aim's up/down sensitivity follows that aspect
@@ -621,8 +762,11 @@ class Fable2App : public rex::ReXApp {
     // The panel unregisters itself from the ImGui drawer, which the SDK
     // destroys right after this hook.
     photo_dialog_.reset();
-#if defined(__linux__)
-    shader_warmup_dialog_.reset();
+#if defined(__linux__) || defined(_WIN32)
+    if (menu_window_id_) SDL_RemoveEventWatch(OnMenuDisplayEvent, this);
+#endif
+#if defined(__linux__) || (defined(_WIN32) && defined(FABLE2_RUST_HOST))
+    startup_screen_.reset();
 #endif
 #ifdef FABLE2_REMOTE_CONTROL
     // Stop the state classifier thread, then the remote control server
@@ -636,6 +780,9 @@ class Fable2App : public rex::ReXApp {
   // Each patch is switched on by a [patches] key in fable2_config.toml
   // (loaded earlier, in OnPostInitLogging).
   void OnPostLoadXexImage() override {
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+    fable2::menu_navigation::Install(runtime()->function_dispatcher());
+#endif
     fable2::patches::ApplyAll(runtime()->memory(), PPCImageConfig);
     // Lets the address-scan hook (src/core/fable2_address_scan.cpp) read the
     // guest page tables.
@@ -885,6 +1032,14 @@ class Fable2App : public rex::ReXApp {
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     // fable2::deadbeef_overlay::register_overlay(drawer);
     photo_dialog_ = std::make_unique<fable2::photomode::PhotoModeDialog>(drawer);
+#if defined(__linux__) || (defined(_WIN32) && defined(FABLE2_RUST_HOST))
+    if (auto* immediate = immediate_drawer()) {
+      startup_screen_ = std::make_unique<fable2::startup::Screen>(
+          drawer, fable2::startup::LoadArtwork(*immediate, game_data_root()), [this] {
+            app_context().CallInUIThreadDeferred([this] { startup_screen_.reset(); });
+          });
+    }
+#endif
 #ifdef _WIN32
     fable2::crashlog::Install();  // again, after the SDK set up its own handlers
 #endif

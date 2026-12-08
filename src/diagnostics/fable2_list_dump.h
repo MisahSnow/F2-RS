@@ -154,9 +154,17 @@ static void textobj_hook(PPCContext& ctx, uint8_t* base) {
 extern "C" void __imp__UIText_FrameRender(PPCContext& ctx, uint8_t* base);
 
 // Strong override of the weak wrapper.
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern REX_FUNC(fable2_rust_render_frame);
+#endif
+
 void UIText_FrameRender(PPCContext& ctx, uint8_t* base) {
   textobj_hook(ctx, base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_render_frame(ctx, base);
+#else
   __imp__UIText_FrameRender(ctx, base);
+#endif
 }
 
 }  // extern "C"

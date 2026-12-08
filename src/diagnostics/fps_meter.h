@@ -31,6 +31,7 @@
 #include <rex/ppc/func.h>
 
 #include "fable2_rust_host.h"
+#include "core/fable2_menu_navigation.h"
 #include "fable2_func_trace.h"
 #include "fable2_f5_lua.h"  // F5 external-Lua run (polled per frame)
 
@@ -202,5 +203,8 @@ extern "C" void MainRenderLoop_82B9CD68(PPCContext& ctx, uint8_t* base) {
   fable2::console::poll(ctx, base);
   // Main-menu mod item: keep the relabeled row's string cache fresh.
   fable2::modmenu::on_frame(base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2::menu_navigation::RenderFrame();
+#endif
   __imp__MainRenderLoop_82B9CD68(ctx, base);
 }

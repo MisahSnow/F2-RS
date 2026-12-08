@@ -1,6 +1,7 @@
 // Run the actual generated entry points and the Rust-backed entry points on
 // separate, identically initialized copies of guest registers and memory.
 #include <sys/mman.h>
+#include <unistd.h>
 
 #include <array>
 #include <cstdio>
@@ -129,6 +130,27 @@ int main() {
     }
     ctx.r3.u64 = start;
     ctx.r4.u64 = UINT64_MAX;
+    compare(__imp__FNV1Hash_821F3C28, FNV1Hash_821F3C28, ctx, base, other,
+            ++hash_cases);
+    compare(__imp__FNV1Hash_CaseInsensitive_82448030,
+            FNV1Hash_CaseInsensitive_82448030, ctx, base, other, ++hash_cases);
+  }
+  // The next page is inaccessible. A terminator in the last readable byte
+  // must end both scans, including on alignment or unrolling boundaries.
+  const long page_size = sysconf(_SC_PAGESIZE);
+  require(page_size >= 4096, "page size", 0);
+  const uint32_t guarded = static_cast<uint32_t>((kMemory / page_size + 2) * page_size);
+  require(mprotect(base + guarded, page_size, PROT_NONE) == 0 &&
+              mprotect(other + guarded, page_size, PROT_NONE) == 0,
+          "guard page", 0);
+  for (unsigned length : {0u, 1u, 15u, 16u, 31u, 32u, 63u, 64u, 4095u}) {
+    const uint32_t start = guarded - 1 - length;
+    for (uint8_t* mapping : {base, other}) {
+      std::memset(mapping + start, 'X', length);
+      mapping[guarded - 1] = 0;
+    }
+    ctx.r3.u64 = start;
+    ctx.r4.u64 = 0x811c9dc5;
     compare(__imp__FNV1Hash_821F3C28, FNV1Hash_821F3C28, ctx, base, other,
             ++hash_cases);
     compare(__imp__FNV1Hash_CaseInsensitive_82448030,

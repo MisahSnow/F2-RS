@@ -1,0 +1,9 @@
+UI_ENTRY(0x82BFD4A8, ProcessAndConstructWithFlag_82BFD4A8, RequestStream)
+UI_ENTRY(0x82BFD600, ProcessAndConstructString_82BFD600, RequestPath)
+UI_ENTRY(0x82BFD780, ProcessConstructString_82BFD780, RequestReference)
+
+UI_CALLEE(ProcessAndIncrementCounter_822D6B40, InternResourceName)
+UI_CALLEE(ProcessAndClearAndProcess_82B398A8, CreateResourceNameReference)
+UI_CALLEE(ProcessAndSearchAndProcess_82343900, LookupResourceNameSlot)
+UI_CALLEE(ConstructAndAllocate_82B43B08, OpenResourceStream)
+UI_CALLEE(Trampoline2_822C88A8, ResolveResourceReference)

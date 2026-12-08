@@ -11,13 +11,82 @@
 #include <unordered_map>
 #include <vector>
 
+#ifndef FABLE2_RUST_HOST
 #include <unistd.h>
+#endif
 
 #include <rex/hash.h>
 #include <rex/logging.h>
 #include <zlib-ng.h>
 
 namespace fable2 {
+#ifdef FABLE2_RUST_HOST
+namespace {
+
+enum Status : uint32_t { kMissing, kCached, kInvalid, kEmpty, kWriteFailed, kIndexed };
+struct CacheResult {
+  Status status;
+  uint32_t programs, groups;
+};
+
+extern "C" CacheResult fable2_host_prepare_shader_cache(
+    const char* game, size_t game_len, const char* cache, size_t cache_len,
+    uint64_t (*hash)(const uint8_t*, size_t),
+    size_t (*inflate)(const uint8_t*, size_t, uint8_t*, size_t));
+
+uint64_t HashBytes(const uint8_t* bytes, size_t length) {
+  return XXH3_64bits(bytes, length);
+}
+
+size_t InflateGroup(const uint8_t* source, size_t length, uint8_t* target, size_t capacity) {
+  zng_stream stream{};
+  if (zng_inflateInit(&stream) != Z_OK) return 0;
+  stream.next_in = source;
+  stream.avail_in = static_cast<uint32_t>(length);
+  stream.next_out = target;
+  stream.avail_out = static_cast<uint32_t>(capacity);
+  const int result = zng_inflate(&stream, Z_SYNC_FLUSH);
+  zng_inflateEnd(&stream);
+  return result == Z_OK && stream.avail_in == 0 && stream.avail_out != 0
+             ? stream.total_out : 0;
+}
+
+}  // namespace
+
+void PrepareShaderBank(const std::filesystem::path& game_root,
+                       const std::filesystem::path& cache_root) {
+#ifdef _WIN32
+  const auto game = game_root.u8string();
+  const auto cache = cache_root.u8string();
+#else
+  const auto& game = game_root.native();
+  const auto& cache = cache_root.native();
+#endif
+  const auto result = fable2_host_prepare_shader_cache(
+      reinterpret_cast<const char*>(game.data()), game.size(),
+      reinterpret_cast<const char*>(cache.data()), cache.size(), HashBytes, InflateGroup);
+  switch (result.status) {
+    case kMissing:
+      REXSYS_WARN("[shader-warmup] No Fable II shader banks found");
+      break;
+    case kCached:
+      REXSYS_INFO("[shader-warmup] Using the saved Fable II shader bank index");
+      break;
+    case kInvalid:
+      REXSYS_WARN("[shader-warmup] Could not decode a Fable II shader bank");
+      break;
+    case kEmpty:
+      break;
+    case kWriteFailed:
+      REXSYS_WARN("[shader-warmup] Could not save the shader bank index");
+      break;
+    case kIndexed:
+      REXSYS_INFO("[shader-warmup] Indexed {} unique programs from {} shader groups",
+                  result.programs, result.groups);
+      break;
+  }
+}
+#else
 namespace {
 
 using Bytes = std::vector<uint8_t>;
@@ -225,5 +294,6 @@ void PrepareShaderBank(const std::filesystem::path& game_root,
   REXSYS_INFO("[shader-warmup] Indexed {} unique programs from {} shader groups",
               programs.size(), groups);
 }
+#endif
 
 }  // namespace fable2

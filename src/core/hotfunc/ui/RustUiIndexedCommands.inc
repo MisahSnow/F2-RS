@@ -1,0 +1,3 @@
+UI_ENTRY(0x82BA9988, ProcessAndProcessAndProcess1766_82BA9988, ResolveCommand)
+UI_ENTRY(0x82BA9B40, ProcessAndProcessAndProcess1839_82BA9B40, DispatchCommand)
+UI_ENTRY(0x82BA9E18, ProcessAndProcessAndProcess1810_82BA9E18, StoreCommand)

@@ -1,0 +1,5 @@
+UI_ENTRY(0x82BB0D78, ProcessAndProcessAndProcess52_82BB0D78, InitializeWidgetScript)
+UI_ENTRY(0x82BB2528, ProcessAndProcessAndProcess53_82BB2528, RegisterWidgetScripts)
+
+UI_ENTRY(0x82BC7FB0, ProcessAndProcessAndProcess94_82BC7FB0, CreateScriptState)
+UI_ENTRY(0x82BC8178, ProcessAndProcessAndProcess95_82BC8178, RegisterScriptLibraries)

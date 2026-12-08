@@ -379,8 +379,16 @@ inline void maybe_request() {
 
 }  // namespace fable2::heapscan
 
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_render_frame);
+#endif
+
 extern "C" void UIText_FrameRender(PPCContext& ctx, uint8_t* base) {
   fable2::heapscan::maybe_request();
   if (fable2::uir::hook("UIText_FrameRender", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_render_frame(ctx, base);
+#else
   __imp__UIText_FrameRender(ctx, base);
+#endif
 }

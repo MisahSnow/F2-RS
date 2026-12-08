@@ -1,10 +1,7 @@
 //! SHA-256 for verifying a local input file before the Linux app opens it.
 
-use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, Read};
-use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
 
 // The initial state and round constants are the SHA-256 constants from FIPS 180-4.
 const INITIAL: [u32; 8] = [
@@ -111,8 +108,10 @@ pub unsafe extern "C" fn fable2_host_sha256(path: *const u8, len: usize, output:
     if len == 0 {
         return false;
     }
-    let path = OsStr::from_bytes(std::slice::from_raw_parts(path, len));
-    let Ok(hash) = File::open(Path::new(path)).and_then(digest) else {
+    let Some(path) = crate::native_path::from_bytes(std::slice::from_raw_parts(path, len)) else {
+        return false;
+    };
+    let Ok(hash) = File::open(path).and_then(digest) else {
         return false;
     };
     std::ptr::copy_nonoverlapping(hex_digest(hash).as_ptr(), output, 64);

@@ -58,6 +58,7 @@
 
 #include "fable2_config.h"
 #include "fable2_game_state.h"
+#include "fable2_graphics_options.h"
 #include "fable2_frame_capture.h"
 #include "host_pad.h"
 #include "mouse_look.h"
@@ -1158,6 +1159,9 @@ inline void on_pad_read(uint8_t* base, uint32_t user, uint32_t state_ptr, uint32
   State& g = st();
   diag_pad_reads().fetch_add(1, std::memory_order_relaxed);
   if (result != 0 || !ptr_ok(state_ptr)) {
+#ifdef FABLE2_RUST_HOST
+    graphics_options::FilterPad(user, 0);
+#endif
     std::lock_guard<std::mutex> lock(g.pad_mutex);
     g.pad[user & 3] = Pad{};  // disconnected: no stale stick drift
     return;
@@ -1263,6 +1267,11 @@ inline void on_pad_read(uint8_t* base, uint32_t user, uint32_t state_ptr, uint32
     REX_STORE_U16(state_ptr + 12, 0);
     REX_STORE_U16(state_ptr + 14, 0);
   }
+#ifdef FABLE2_RUST_HOST
+  else if (const auto buttons = graphics_options::FilterPad(user, p.buttons); buttons != p.buttons) {
+    REX_STORE_U16(state_ptr + 4, buttons);
+  }
+#endif
 }
 
 }  // namespace fable2::photomode

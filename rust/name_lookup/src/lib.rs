@@ -1,6 +1,9 @@
 //! Native name hashing and table lookup for the GOTY Xbox executable.
 //! Guest memory translation and guest function calls stay in the ReXGlue adapter.
 
+#[path = "../../guest_memory.rs"]
+mod guest_memory;
+
 use std::ffi::c_void;
 
 const FNV_PRIME: i64 = 0x0100_0193;
@@ -11,14 +14,16 @@ pub struct HashResult {
     pub value: u64,
     pub product: u64,
     pub last_byte: u64,
+    pub end: u32,
 }
 
 impl HashResult {
-    fn new(seed: u64) -> Self {
+    fn new(seed: u64, end: u32) -> Self {
         Self {
             value: seed,
             product: 0,
             last_byte: 0,
+            end,
         }
     }
 
@@ -30,35 +35,57 @@ impl HashResult {
     }
 }
 
-/// 0x821F3C28. The adapter has already scanned to the terminator.
+// Scan to the NUL before hashing. Preserve the 32-bit wrap at the end
+// of the address space, even though the host's mapping uses 64-bit pointers.
+unsafe fn terminator(base: *const u8, start: u32) -> u32 {
+    let mut address = start;
+    while base.wrapping_add(guest_memory::host_offset(address)).read_volatile() != 0 {
+        address = address.wrapping_add(1);
+    }
+    address
+}
+
+/// 0x821F3C28. Case-sensitive FNV-1 over a NUL-terminated byte string.
 ///
 /// # Safety
-/// `bytes` must address `len` readable, contiguous guest bytes.
+/// `base` is the linear guest memory mapping. All bytes from `start` to the
+/// terminator must be mapped and readable.
 #[no_mangle]
-pub unsafe extern "C" fn fable2_name_hash(bytes: *const u8, len: u32, seed: u64) -> HashResult {
-    let mut hash = HashResult::new(seed);
-    for i in 0..len {
-        hash.push(u64::from(bytes.add(i as usize).read_volatile()));
+pub unsafe extern "C" fn fable2_name_hash(base: *const u8, start: u32, seed: u64) -> HashResult {
+    let end = terminator(base, start);
+    let mut hash = HashResult::new(seed, end);
+    for address in start..end {
+        hash.push(u64::from(
+            base.wrapping_add(guest_memory::host_offset(address)).read_volatile(),
+        ));
     }
     hash
 }
 
-type LowerNext = unsafe extern "C" fn(*mut c_void, u64) -> u64;
+type BeginFold = unsafe extern "C" fn(*mut c_void, u32);
+type FoldByte = unsafe extern "C" fn(*mut c_void, u64, u8) -> u64;
 
 /// 0x82448030. Use the guest CRT's active ctype table for each byte.
 ///
 /// # Safety
-/// `lower_next` must read and lowercase the next guest byte from `state`.
+/// The memory contract is the same as for `fable2_name_hash`. Both callbacks
+/// operate on the same valid guest call. `begin_fold` receives the terminator
+/// address and `fold_byte` returns the guest CRT's mapping for the supplied byte.
 #[no_mangle]
 pub unsafe extern "C" fn fable2_name_hash_folded(
-    state: *mut c_void,
-    count: u32,
+    base: *const u8,
+    start: u32,
     seed: u64,
-    lower_next: LowerNext,
+    state: *mut c_void,
+    begin_fold: BeginFold,
+    fold_byte: FoldByte,
 ) -> HashResult {
-    let mut hash = HashResult::new(seed);
-    for _ in 0..count {
-        hash.push(lower_next(state, hash.value));
+    let end = terminator(base, start);
+    begin_fold(state, end);
+    let mut hash = HashResult::new(seed, end);
+    for address in start..end {
+        let byte = base.wrapping_add(guest_memory::host_offset(address)).read_volatile();
+        hash.push(fold_byte(state, hash.value, byte));
     }
     hash
 }
@@ -99,8 +126,9 @@ fn lower_bound(
 type ReadKey = unsafe extern "C" fn(*mut c_void, u32) -> u32;
 type Candidate = unsafe extern "C" fn(*mut c_void, Search, *mut u32) -> bool;
 
-/// 0x8236E1B0. Leave the lower-bound iterator in the guest frame and report
-/// whether it is a hit. On a miss the adapter calls the guest allocator once.
+/// 0x8236E1B0. Return the payload address on a hit. On a miss, return zero
+/// with the lower-bound iterator in the guest frame for the allocator.
+/// Returning first lets guest code allocate outside this Rust stack frame.
 ///
 /// # Safety
 /// All callbacks must operate on the same live guest call. `candidate` validates
@@ -113,10 +141,15 @@ pub unsafe extern "C" fn fable2_name_lookup(
     key: u32,
     read: ReadKey,
     candidate: Candidate,
-) -> bool {
+) -> u64 {
     let search = lower_bound(first, count, key, |at| read(state, at));
+    let payload = u64::from(search.slot) + 4;
     let mut candidate_key = 0;
-    candidate(state, search, &mut candidate_key) && candidate_key == key
+    if candidate(state, search, &mut candidate_key) && candidate_key == key {
+        payload
+    } else {
+        0
+    }
 }
 
 #[cfg(test)]

@@ -306,6 +306,9 @@ inline void dump_glyphrun(const uint8_t* base, uint32_t item, uint32_t cur) {
 }
 }  // namespace fable2::glyphprobe
 
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_render_text_element);
+#endif
 extern "C" void UIText_RenderElement(PPCContext& ctx, uint8_t* base) {
   // Shift the glyph run's x_offsets (moves the on-screen text block). Applied
   // once per run (tracked), so it does not accumulate across frames.
@@ -377,14 +380,25 @@ extern "C" void UIText_RenderElement(PPCContext& ctx, uint8_t* base) {
   // Throttled font/glyph-table scan (no-op unless FABLE2_FONT_PROBE=1).
   fable2::fontprobe::maybe_scan(base);
   if (fable2::uir::hook("UIText_RenderElement", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_render_text_element(ctx, base);
+#else
   __imp__UIText_RenderElement(ctx, base);
+#endif
 }
 
 // Hook: UITextElement_PostQuery (r3 = element). This is a query (element.vtable[13]) that
 // runs AFTER the vertex-emitting calls, so it is NOT the draw. The vertex shift
 // is applied in the sub_82C09018 hook instead (right after the state builder).
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_post_query_text_element);
+#endif
 extern "C" void __imp__UITextElement_PostQuery(PPCContext& ctx, uint8_t* base);
 extern "C" void UITextElement_PostQuery(PPCContext& ctx, uint8_t* base) {
   if (fable2::uir::hook("UITextElement_PostQuery", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_post_query_text_element(ctx, base);
+#else
   __imp__UITextElement_PostQuery(ctx, base);
+#endif
 }

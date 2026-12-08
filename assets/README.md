@@ -21,3 +21,15 @@ Use `tools/create_app_icon.ps1` to package a supplied project-owned image as PNG
 Review follow-up: keep this icon for now. A future replacement should be a
 simple hand-authored vector mark (for example a flat open-book silhouette),
 with a small palette and no ornamental AI-image detail or original game artwork.
+
+## Western GUI font
+
+Alegreya Sans Medium comes from [Huerta Tipográfica's Alegreya Sans project](https://github.com/huertatipografica/Alegreya-Sans). The bundled TTF and SIL Open Font License come from the [Google Fonts snapshot](https://github.com/google/fonts/tree/4662aa00aa3cbe69de11428b65ead922c2ab9683/ofl/alegreyasans).
+
+On Linux or Windows, install `pillow`, `numpy`, and `fonttools` in your Python environment. Generate the three font sizes from the original Western files in your own game data.
+
+```sh
+python tools/bake_gui_fonts.py /path/to/content/data/language/en-uk/fonts /path/to/new-fonts
+```
+
+Pass `--font /path/to/typeface.ttf` to use a local TTF or OTF licensed for the intended use. The converter defaults to a 4× atlas. Pass `--atlas-scale 2` to generate the smaller atlas with identical text metrics. Both sizes use the new font's letter proportions and spacing and preserve the original line heights and character map. Missing characters use glyphs from the input files. To use the result, keep a backup of the three original `gui_*.bft` files and replace them in a separate build's `data/language/en-uk/fonts` directory. Restore those backups to return to the original fonts. Generated files contain data from the game and stay local.

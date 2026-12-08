@@ -14,6 +14,50 @@
 
 namespace fable2::gui {
 
+#ifdef FABLE2_RUST_HOST
+namespace keycap_codec {
+struct Region { uint32_t atlas_width, atlas_height, width, height; int32_t x, y; };
+extern "C" void fable2_ui_linear_keycap(const uint8_t*, size_t, size_t, uint8_t*);
+extern "C" void fable2_ui_inset_keycap(const uint8_t*, int32_t, int32_t, int32_t, uint8_t*);
+extern "C" void fable2_ui_compose_keycap(uint8_t*, size_t, const uint8_t*, size_t, Region, bool);
+inline constexpr size_t kCapBytes = 4 + 64 * 64 * 4;
+}
+
+inline std::vector<uint8_t> RenderKeycapInset(const std::string& label, int h_inset, int v_inset, int dx = 0) {
+  const int64_t width = 64 - 2 * int64_t(h_inset), height = 64 - 2 * int64_t(v_inset);
+  if (width <= 0 || width > 8192 || height <= 0 || height > 8192) return {};
+  auto keycap = RenderKeycap(label, 64);
+  if (keycap.size() != keycap_codec::kCapBytes) return {};
+  std::vector<uint8_t> result(keycap_codec::kCapBytes);
+  keycap_codec::fable2_ui_inset_keycap(keycap.data(), h_inset, v_inset, dx, result.data());
+  return result;
+}
+
+inline void ReplaceKeycapRegion(std::vector<uint8_t>& atlas, const std::vector<uint8_t>& keycap,
+                                int atlas_w, int atlas_h, int x, int y, int cap_size = 64) {
+  if (atlas_w <= 0 || atlas_h <= 0 || cap_size <= 0) return;
+  const keycap_codec::Region region{uint32_t(atlas_w), uint32_t(atlas_h),
+                                    uint32_t(cap_size), uint32_t(cap_size), x, y};
+  keycap_codec::fable2_ui_compose_keycap(atlas.data(), atlas.size(), keycap.data(), keycap.size(), region, false);
+}
+
+inline std::vector<uint8_t> RenderKeycapLinear(const std::string& label, int width, int height = 0) {
+  if (height <= 0) height = width;
+  if (width <= 0 || width > 8192 || height <= 0 || height > 8192) return {};
+  auto keycap = RenderKeycap(label, 64);
+  if (keycap.size() != keycap_codec::kCapBytes) return {};
+  std::vector<uint8_t> result(size_t(width) * height * 4);
+  keycap_codec::fable2_ui_linear_keycap(keycap.data(), width, height, result.data());
+  return result;
+}
+
+inline void CompositeLinearRegion(std::vector<uint8_t>& atlas, const uint8_t* linear,
+                                  int width, int height, int atlas_w, int atlas_h, int x, int y) {
+  if (atlas_w <= 0 || atlas_h <= 0 || width <= 0 || height <= 0) return;
+  const keycap_codec::Region region{uint32_t(atlas_w), uint32_t(atlas_h), uint32_t(width), uint32_t(height), x, y};
+  keycap_codec::fable2_ui_compose_keycap(atlas.data(), atlas.size(), linear, size_t(width) * height * 4, region, true);
+}
+#else
 // Renders a keycap for `label` at 64x64, then scales it down by `hInset` pixels
 // on the left/right and `vInset` on the top/bottom, and centres the result in a
 // fresh 64x64 0x00A2 tile. Used for the shared abyx atlas where the full 64x64
@@ -217,6 +261,7 @@ inline void CompositeLinearRegion(std::vector<uint8_t>& atlas, const uint8_t* li
     }
 }
 
+#endif
 }  // namespace fable2::gui
 
 #endif  // FABLE2_GUI_KEYCAP_COMPOSE_H

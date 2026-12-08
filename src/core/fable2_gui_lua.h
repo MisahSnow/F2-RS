@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "fable2_f5_lua.h"
+#include "fable2_menu_navigation.h"
 
 namespace fable2::guilua {
 
@@ -419,8 +420,63 @@ inline std::string status_line(const uint8_t* base) {
 
 }  // namespace fable2::guilua
 
-// GameFace registers its Lua globals (getElement, setAttribute, ...) here, once
-// per script context; the lua_State* is at context+4.
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" void ProcessAndProcessAndProcess1611_822BE580(PPCContext&, uint8_t*);
+
+extern "C" void fable2_game_menu_advance_on_render_pulse(PPCContext& ctx, uint8_t* base,
+                                                       uint32_t manager) {
+  using namespace fable2::menu_navigation;
+  if (animated_states.empty() || !manager || between_ticks) return;
+  const uint64_t sequence = render_sequence.load(std::memory_order_relaxed);
+  if (sampled_sequence == sequence) return;
+  sampled_sequence = sequence;
+  // The regular active-player update dispatches its GameFace presentation
+  // through this slot. On display-only updates the same method can advance
+  // the existing movie without doing the optional input preparation.
+  const uint32_t presentation = REX_LOAD_U32(manager + 16);
+  if (!presentation) return;
+  const uint32_t vtable = REX_LOAD_U32(presentation);
+  if (!vtable || REX_LOAD_U32(vtable + 40) != 0x822BE580) return;
+
+  const PPCContext before = ctx;
+  ctx.r3.u64 = presentation;
+  ctx.r4.u64 = 0;
+  ctx.lr = 0x821A127C;
+  between_ticks = true;
+  ProcessAndProcessAndProcess1611_822BE580(ctx, base);
+  between_ticks = false;
+  ctx = before;
+}
+
+void fable2_front_menu_draw_on_render_pulse(PPCRegister& draw) {
+  static thread_local uint64_t last_drawn_sequence = 0;
+  using namespace fable2::menu_navigation;
+  const uint64_t sequence = render_sequence.load(std::memory_order_relaxed);
+  if (!draw.u32 && !animated_states.empty() && sequence != last_drawn_sequence) {
+    draw.u64 = 1;
+  }
+  if (draw.u32) last_drawn_sequence = sequence;
+}
+
+extern "C" void fable2_gui_release_menu_render_state(uint32_t state) {
+  fable2::menu_navigation::RemoveAnimatedState(state);
+  fable2::graphics_options::Poll(state, 0);
+}
+
+// GameFace stores the registered lua_State at script context offset 4.
+extern "C" void fable2_gui_note_script_registration(PPCContext& ctx, uint8_t* base,
+                                                  uint32_t self) {
+  namespace ta = fable2::textappend;
+  if (!self || !ta::rdable2(base, self + 4, 4)) return;
+  const uint32_t state = ta::load_be(base, self + 4);
+  if (fable2::guilua::valid_state(base, state)) {
+    fable2::menu_navigation::Register(ctx, base, state);
+    fable2::guilua::note_state(base, state, false);
+  }
+}
+#else
+void fable2_front_menu_draw_on_render_pulse(PPCRegister&) {}
+
 extern "C" void ProcessAndProcessAndProcess53_82BB2528(PPCContext& ctx, uint8_t* base) {
   namespace ta = fable2::textappend;
   const uint32_t self = ctx.r3.u32;
@@ -428,36 +484,37 @@ extern "C" void ProcessAndProcessAndProcess53_82BB2528(PPCContext& ctx, uint8_t*
   if (self && ta::rdable2(base, self + 4, 4))
     fable2::guilua::note_state(base, ta::load_be(base, self + 4), false);
 }
+#endif
 
-// Native getElement / setAttribute: r3 is the calling lua_State. Recording it
-// tells us which state is live and which thread runs GUI Lua; queued chunks run
-// here when that thread is not the console's.
-extern "C" void ProcessAndHandleType3_82BB68D8(PPCContext& ctx, uint8_t* base) {
-  auto& s = fable2::guilua::S();
-  if (s.armed.load(std::memory_order_relaxed) && !s.busy) {
+// Native widget paths run on the active Lua thread. Service pending commands
+// there before dispatching the guest-facing call.
+inline void fable2_gui_drain_active_widget_commands(PPCContext& ctx, uint8_t* base) {
+  auto& state = fable2::guilua::S();
+  if (state.armed.load(std::memory_order_relaxed) && !state.busy) {
     fable2::guilua::note_state(base, ctx.r3.u32, true);
-    if (!s.pending.empty()) fable2::guilua::drain(ctx, base);
+    if (!state.pending.empty()) fable2::guilua::drain(ctx, base);
   }
-  __imp__ProcessAndHandleType3_82BB68D8(ctx, base);
 }
 
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" void fable2_gui_prepare_widget_script_call(PPCContext& ctx, uint8_t* base) {
+  fable2_gui_drain_active_widget_commands(ctx, base);
+}
+#else
+extern "C" void ProcessAndHandleType3_82BB68D8(PPCContext& ctx, uint8_t* base) {
+  fable2_gui_drain_active_widget_commands(ctx, base);
+  __imp__ProcessAndHandleType3_82BB68D8(ctx, base);
+}
 // Native getAttribute: called constantly by the HUD scripts (~2,700/s in
 // gameplay, where getElement/setAttribute are rare), so it is the drain point
 // that keeps queued GUI commands moving.
 extern "C" void ProcessAndHandleType_82BB6CA0(PPCContext& ctx, uint8_t* base) {
-  auto& s = fable2::guilua::S();
-  if (s.armed.load(std::memory_order_relaxed) && !s.busy) {
-    fable2::guilua::note_state(base, ctx.r3.u32, true);
-    if (!s.pending.empty()) fable2::guilua::drain(ctx, base);
-  }
+  fable2_gui_drain_active_widget_commands(ctx, base);
   __imp__ProcessAndHandleType_82BB6CA0(ctx, base);
 }
 
 extern "C" void ProcessAndReadAndProcess_82BB7100(PPCContext& ctx, uint8_t* base) {
-  auto& s = fable2::guilua::S();
-  if (s.armed.load(std::memory_order_relaxed) && !s.busy) {
-    fable2::guilua::note_state(base, ctx.r3.u32, true);
-    if (!s.pending.empty()) fable2::guilua::drain(ctx, base);
-  }
+  fable2_gui_drain_active_widget_commands(ctx, base);
   __imp__ProcessAndReadAndProcess_82BB7100(ctx, base);
 }
+#endif

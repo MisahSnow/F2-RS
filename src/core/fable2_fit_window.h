@@ -68,6 +68,11 @@ inline constexpr float kMaxAspect = 4.0f;
 namespace detail {
 
 inline std::atomic<bool> g_book_canvas{false};
+inline std::atomic<void (*)(bool)> g_menu_post_effect_bypass{nullptr};
+inline std::atomic<void (*)(int32_t)> g_frame_limit_override{nullptr};
+inline std::mutex g_menu_pacing_mutex;
+inline int32_t g_display_refresh_millihz = 0;
+inline int32_t g_menu_limit_millihz = 0;
 inline std::atomic<bool> g_video_canvas{false};
 inline std::atomic<uint64_t> g_window_size{0};
 inline std::mutex g_size_mutex;
@@ -83,6 +88,20 @@ inline std::atomic<bool> g_listening{false};
 inline std::atomic<void (*)(float)> g_aspect_listener{nullptr};
 inline void NotifyAspect(float aspect) {
   if (auto* f = g_aspect_listener.load()) f(aspect);
+}
+
+// The SDL display event and the guest's book event arrive on different threads.
+inline void UpdateMenuPacingLocked() {
+  const int32_t rate = g_book_canvas.load() ? g_display_refresh_millihz : 0;
+  if (auto set_limit = g_frame_limit_override.load(); set_limit && rate != g_menu_limit_millihz) {
+    set_limit(rate);
+    g_menu_limit_millihz = rate;
+    if (rate > 0) {
+      REXSYS_INFO("[menu pacing] {:.3f} FPS (display refresh)", rate / 1000.0);
+    } else {
+      REXSYS_INFO("[menu pacing] gameplay cap");
+    }
+  }
 }
 
 inline uint32_t ToGuestFloat(float value) {
@@ -129,6 +148,28 @@ inline void RestorePresenterCvar(std::string_view name) {
 // The aspect currently written, or 0 before the first window size is known.
 inline float CurrentAspect() { return detail::g_last_aspect.load(); }
 
+inline bool TrackBookPresentation() {
+  return REXCVAR_GET(fit_window_native_16x9) ||
+         detail::g_menu_post_effect_bypass.load(std::memory_order_relaxed) ||
+         detail::g_frame_limit_override.load(std::memory_order_relaxed);
+}
+
+inline void SetMenuFrameLimitOverride(void (*set_limit)(int32_t)) {
+  std::lock_guard lock(detail::g_menu_pacing_mutex);
+  detail::g_frame_limit_override.store(set_limit);
+  detail::UpdateMenuPacingLocked();
+}
+
+inline void SetMenuDisplayRefresh(int32_t millihz) {
+  std::lock_guard lock(detail::g_menu_pacing_mutex);
+  detail::g_display_refresh_millihz = millihz;
+  detail::UpdateMenuPacingLocked();
+}
+
+inline void SetMenuPostEffectBypass(void (*bypass)(bool)) {
+  detail::g_menu_post_effect_bypass.store(bypass, std::memory_order_relaxed);
+}
+
 // Writes a value into the game's aspect float without changing what
 // CurrentAspect reports (the 2D text hook uses it for the length of a call).
 inline bool WriteGuestAspect(float aspect) {
@@ -150,13 +191,15 @@ inline void ApplyPresentation() {
   if (!REXCVAR_GET(fit_game_to_window)) return;
 
   const float forced = detail::g_forced_aspect.load();
-  const bool book = detail::g_book_canvas.load(std::memory_order_relaxed);
+  const float requested = forced > 0.0f ? forced : float(width) / float(height);
+  const bool book = REXCVAR_GET(fit_window_native_16x9) &&
+                    detail::g_book_canvas.load(std::memory_order_relaxed) &&
+                    requested <= kOriginalAspect + 0.005f;
   const bool video = detail::g_video_canvas.load(std::memory_order_relaxed);
 #ifdef FABLE2_RUST_HOST
   const auto [aspect, reference, displayWidth, displayHeight] =
       host::fable2_host_presentation(width, height, forced, book, video);
 #else
-  const float requested = forced > 0.0f ? forced : float(width) / float(height);
   const float bounded = std::clamp(requested, kMinAspect, kMaxAspect);
   float aspect = book ? kOriginalAspect : bounded;
   uint16_t displayWidth = 0, displayHeight = 0;
@@ -220,7 +263,10 @@ inline void Install(rex::memory::Memory* memory, rex::ui::Window* window) {
   // Kept so the console can turn the fit on later in the run.
   if (memory) detail::g_memory.store(memory);
   if (window) detail::g_window.store(window);
+  if (!detail::g_aspect.load()) ui::Install(memory);
   if (!REXCVAR_GET(fit_game_to_window)) {
+    rex::ui::Presenter::SetDisplayAspectOverride(16, 9);
+    detail::SetPresenterCvar("present_letterbox", "true");
     REXSYS_INFO("[fit-window] off (fit_game_to_window = false): original 16:9");
     return;
   }
@@ -265,8 +311,6 @@ inline void Install(rex::memory::Memory* memory, rex::ui::Window* window) {
   detail::SetPresenterCvar("present_letterbox", "false");
   detail::SetPresenterCvar("present_safe_area_x", "100");
   detail::SetPresenterCvar("present_safe_area_y", "100");
-  ui::Install(memory);
-
   if (window) {
     if (!detail::g_listening.exchange(true)) window->AddListener(&Listener());
     ApplySize(window->GetActualPhysicalWidth(),
@@ -315,6 +359,13 @@ inline void Reapply() {
 
 inline void SetBookCanvas(bool active) {
   if (detail::g_book_canvas.exchange(active) == active) return;
+  {
+    std::lock_guard lock(detail::g_menu_pacing_mutex);
+    detail::UpdateMenuPacingLocked();
+  }
+  if (auto bypass = detail::g_menu_post_effect_bypass.load(std::memory_order_relaxed)) {
+    bypass(active);
+  }
   ApplyPresentation();
 }
 

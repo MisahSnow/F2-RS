@@ -1,0 +1,11 @@
+UI_ENTRY(0x82BFC790, sub_82BFC790, ConstructIndex)
+UI_ENTRY(0x82BFC950, sub_82BFC950, ConstructName)
+UI_ENTRY(0x82BFC9C0, sub_82BFC9C0, CopyDiagnostic)
+UI_ENTRY(0x82BFCBF8, sub_82BFCBF8, NormalizeConfiguration)
+UI_ENTRY(0x82BFCC88, sub_82BFCC88, CopyConfiguration)
+UI_ENTRY(0x82BFCE30, sub_82BFCE30, StartRuntime)
+UI_ENTRY(0x82BFD7F0, ProcessAndProcessAndProcess1552_82BFD7F0, RenderRequest)
+UI_ENTRY(0x82BFDBC8, sub_82BFDBC8, StartRenderer)
+
+UI_CALLEE(ProcessAndProcessAndProcess1858_822752B0, InitializeValue)
+UI_CALLEE(ProcessAndProcessAndProcess2464_822651E0, SetValueName)

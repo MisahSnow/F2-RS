@@ -1,0 +1,15 @@
+// Front menu controller events.
+UI_HOOK(0x82185C90, FrontMenu_PollEventQueue, fable2_rust_poll_menu_events)
+UI_HOOK(0x82188F20, FrontMenu_PressBitDispatch, fable2_rust_dispatch_menu_press)
+UI_HOOK(0x82BE3F30, FrontMenu_InputEvent, fable2_rust_queue_menu_event)
+
+UI_CALLEE(Allocate_OrDbgBreak_8221F388, Allocate)
+UI_CALLEE(MemCpy_SdkRuntime_82CA2C60, Copy)
+UI_CALLEE(SetString_822F2020, RecordCall)
+UI_CALLEE(sub_826C3EF0, RecordCall)
+UI_CALLEE(sub_822F1F00, RecordCall)
+UI_CALLEE(sub_826C3FA8, RecordCall)
+UI_CALLEE(ProcessAndFreeAndProcess9_82171810, RecordCall)
+UI_CALLEE(GetTimebase_8221EB58, Timer)
+UI_CALLEE(ProcessAndProcessAndProcess1642_82A666A8, RemoveInput)
+UI_CALLEE(ProcessAndProcessAndProcess1934_829FA5E8, Dispatch)

@@ -1,0 +1,4 @@
+UI_ENTRY(0x82BAD1D8, sub_82BAD1D8, CloneNodes)
+UI_ENTRY(0x82BAECF0, sub_82BAECF0, CloneBindings)
+UI_ENTRY(0x82BAE500, sub_82BAE500, SerializeRecordGroups)
+UI_ENTRY(0x82BAD9D8, sub_82BAD9D8, SerializeBlobGroups)

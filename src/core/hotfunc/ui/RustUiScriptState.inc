@@ -1,0 +1,6 @@
+UI_ENTRY(0x82BC56F8, ProcessAndDispatchAndProcess21_82BC56F8, AssignScriptSlot)
+UI_ENTRY(0x82BC6130, ProcessAndConstructAndDispatch_82BC6130, ProtectedDispatch)
+UI_ENTRY(0x82BC62B8, ProcessAndDispatchAndProcess27_82BC62B8, CollectorControl)
+
+UI_ENTRY(0x82BC67F0, sub_82BC67F0, ReportScriptArgumentError)
+UI_ENTRY(0x82BC6980, ProcessAndProcessAndProcess153_82BC6980, PushScriptLocation)

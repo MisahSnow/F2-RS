@@ -701,9 +701,17 @@ inline void scanner_thread() {
 // and layers the mod-menu mirror index / activation on top.
 extern "C" void __imp__FrontMenu_PressBitDispatch(PPCContext& ctx,
                                                   uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_dispatch_menu_press);
+#endif
+
 extern "C" void FrontMenu_PressBitDispatch(PPCContext& ctx, uint8_t* base) {
   fable2::modmenu::on_press(ctx, base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_dispatch_menu_press(ctx, base);
+#else
   __imp__FrontMenu_PressBitDispatch(ctx, base);
+#endif
 }
 
 // NOTE: on_frame is called from the per-frame MainRenderLoop_82B9CD68 hook,

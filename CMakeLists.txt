@@ -31,18 +31,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Needed by the recomp-level patch step below (tools/apply_recomp_patches.py).
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
-include(generated/rexglue.cmake)
 set(FABLE2_CODEGEN_TOOL "" CACHE FILEPATH "Standalone compatible ReXGlue codegen tool")
+include(generated/rexglue.cmake)
 if(FABLE2_CODEGEN_TOOL)
     if(NOT EXISTS "${FABLE2_CODEGEN_TOOL}")
         message(FATAL_ERROR "FABLE2_CODEGEN_TOOL does not exist")
     endif()
-    # The tool only ships in the Release SDK, so a Debug host points at it here.
-    set_target_properties(rex::rexglue PROPERTIES
-        IMPORTED_LOCATION "${FABLE2_CODEGEN_TOOL}"
-        IMPORTED_LOCATION_DEBUG "${FABLE2_CODEGEN_TOOL}"
-        IMPORTED_LOCATION_RELWITHDEBINFO "${FABLE2_CODEGEN_TOOL}"
-        IMPORTED_LOCATION_RELEASE "${FABLE2_CODEGEN_TOOL}")
     # Reject selecting the other configuration's SDK by accident via an
     # old/manual CMake cache.
     get_filename_component(FABLE2_PACKAGE_ROOT "${rexglue_DIR}/../../.." ABSOLUTE)
@@ -74,6 +68,7 @@ file(GLOB_RECURSE HOTFUNC_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/
 set(FABLE2_SOURCES
     src/main.cpp
     src/core/fable2_config.cpp
+    src/core/fable2_graphics_settings.cpp
     src/core/fable2_patches.cpp
     src/core/fable2_hooks.cpp
     src/core/fable2_address_scan.cpp
@@ -93,23 +88,37 @@ endif()
 
 option(FABLE2_RUST_NAMES "Build the native Rust name lookup replacements" OFF)
 option(FABLE2_RUST_NAMES_VERIFY "Compare Rust names with guest behavior during gameplay" OFF)
-option(FABLE2_RUST_HOST "Use Rust for Linux host input, display, and frame timing helpers" OFF)
+option(FABLE2_RUST_HOST "Use Rust for host runtime helpers and guest replacements" OFF)
+if(WIN32 AND FABLE2_RUST_HOST)
+    target_sources(fable_2 PRIVATE src/core/fable2_shader_bank.cpp)
+    target_link_libraries(fable_2 PRIVATE xxHash::xxhash)
+endif()
+
 if(FABLE2_RUST_NAMES_VERIFY AND NOT FABLE2_RUST_NAMES)
     message(FATAL_ERROR "FABLE2_RUST_NAMES_VERIFY requires FABLE2_RUST_NAMES")
 endif()
 function(fable2_link_rust crate target library)
-    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_CROSSCOMPILING)
-        message(FATAL_ERROR "Rust components currently support native Linux builds")
-    endif()
     find_program(FABLE2_CARGO cargo REQUIRED)
     set(crate_dir "${CMAKE_CURRENT_SOURCE_DIR}/rust/${crate}")
     set(target_dir "${CMAKE_CURRENT_BINARY_DIR}/rust/${crate}")
-    set(archive "${target_dir}/release/lib${library}.a")
+    if(WIN32 AND (MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|x86_64)$")
+        set(rust_target x86_64-pc-windows-msvc)
+        set(target_args --target ${rust_target})
+        set(archive "${target_dir}/${rust_target}/release/${library}.lib")
+        target_link_libraries(fable_2 PRIVATE advapi32 bcrypt dbghelp kernel32 ntdll
+                                               synchronization userenv ws2_32)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)
+        set(archive "${target_dir}/release/lib${library}.a")
+    else()
+        message(FATAL_ERROR "Rust components support native Linux and Windows x64 MSVC builds")
+    endif()
     file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${crate_dir}/src/*.rs")
     add_custom_command(OUTPUT "${archive}"
         COMMAND "${FABLE2_CARGO}" build --manifest-path "${crate_dir}/Cargo.toml"
-                --target-dir "${target_dir}" --locked --offline --release
-        DEPENDS "${crate_dir}/Cargo.toml" "${crate_dir}/Cargo.lock" ${rust_sources}
+                --target-dir "${target_dir}" ${target_args} --locked --offline --release
+        DEPENDS "${crate_dir}/Cargo.toml" "${crate_dir}/Cargo.lock"
+                "${CMAKE_CURRENT_SOURCE_DIR}/rust/guest_memory.rs" ${rust_sources}
         VERBATIM)
     add_custom_target(${target} DEPENDS "${archive}")
     add_dependencies(fable_2 ${target})

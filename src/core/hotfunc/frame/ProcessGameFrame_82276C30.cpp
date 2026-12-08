@@ -115,6 +115,9 @@ extern "C" void RegisterFrameCallback_821DCF10(PPCContext& ctx, uint8_t* base);
 extern "C" void Release_RefCounted_821C67D8(PPCContext& ctx, uint8_t* base);
 extern "C" void ResolveSubsystemReference_821F8760(PPCContext& ctx, uint8_t* base);
 extern "C" void Yield_82CBD098(PPCContext& ctx, uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" void fable2_game_menu_advance_on_render_pulse(PPCContext&, uint8_t*, uint32_t);
+#endif
 extern "C" void __imp__RtlEnterCriticalSection(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__RtlLeaveCriticalSection(PPCContext& ctx, uint8_t* base);
 extern "C" void __restfpr_21(PPCContext& ctx, uint8_t* base);
@@ -1096,7 +1099,10 @@ extern "C" void ProcessGameFrame_82276C30(PPCContext& __restrict ctx, uint8_t* b
 		fable2::gameplay_input::SetSampleWeight(0.5f / ctx.r25.u32);
 		fable2::gameplay_input::Service(ctx, base, true);
 	}
-	// --- (no work on this path) yield + re-check the frame threshold ---
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+	fable2_game_menu_advance_on_render_pulse(ctx, base, GV32(ctx.r31.u32 + 160));
+#endif
+	// --- Yield and re-check the simulation threshold ---
 	// bl 0x82cbd098
 	ctx.lr = 0x8227720C;
 	Yield_82CBD098(ctx, base);

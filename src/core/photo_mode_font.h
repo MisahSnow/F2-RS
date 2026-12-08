@@ -10,8 +10,8 @@
 //          s16 bearing, width, advance   (pixels)
 //        Glyph i is character 0x20 + i for printable ASCII; the extended
 //        Latin glyphs follow (degree sign = 120, right quote = 101, em dash = 105).
-//   end: 512 x H BC4 (one channel) atlas, Xbox 360 tiled, 16-bit byte-swapped
-//        (H = 512 for large, 256 for normal / small).
+//   end: BC4 (one channel) atlas, Xbox 360 tiled, 16-bit byte-swapped.
+//        The Western font uses a 512-pixel atlas, or a custom atlas at 2× or 4×.
 // The files are read from the user's own game data at startup; nothing from
 // them is shipped. Text is drawn with the font whose size matches and scaled
 // with the window height exactly like the game's own text (1:1 at 720p). The atlas rows the glyphs use go into ImGui's font atlas as a
@@ -40,11 +40,13 @@ struct Glyph {
 
 struct Font {
   bool loaded = false;
+  int tex_w = 512;
   int tex_h = 512;
+  float atlas_scale = 1.0f;
   int line_height = 32;
   std::vector<Glyph> glyphs;
   int atlas_rows = 0;                  // atlas rows copied (0..atlas_rows)
-  std::vector<uint8_t> coverage;       // 512 x atlas_rows
+  std::vector<uint8_t> coverage;       // tex_w x atlas_rows
   ImFontAtlas* atlas = nullptr;
   ImFontAtlasRectId rect_id = ImFontAtlasRectId_Invalid;
   std::string error;
@@ -128,10 +130,27 @@ inline bool Load(const std::filesystem::path& path, int which = kLarge) {
   const size_t tables = kFirst + slots * kRec;
   f.tex_h = 512;
   while (f.tex_h > 32 && tables + size_t(512) * f.tex_h / 2 > d.size()) f.tex_h /= 2;
-  const size_t kTex = size_t(512) * f.tex_h / 2;
+  constexpr size_t kWesternAtlasStart = 23837;
+  if (d.size() >= kWesternAtlasStart &&
+      detail::be32(d.data() + kWesternAtlasStart - 88) == 0xFFFFFFFE) {
+    const uint32_t width = detail::be32(d.data() + kWesternAtlasStart - 72);
+    if (width == 1024 || width == 2048) {
+      const uint32_t height = detail::be32(d.data() + kWesternAtlasStart - 68);
+      const size_t size = size_t(width) * height / 2;
+      if ((height != width / 2 && height != width) || size != d.size() - kWesternAtlasStart ||
+          detail::be32(d.data() + kWesternAtlasStart - 4) != size) {
+        f.error = "invalid high-resolution atlas dimensions";
+        return false;
+      }
+      f.tex_w = int(width);
+      f.tex_h = int(height);
+      f.atlas_scale = float(width) / 512.0f;
+    }
+  }
+  const size_t kTex = size_t(f.tex_w) * f.tex_h / 2;
   // The font tool wrote texel coordinates as pixel / (size - 1); scaling by
   // size instead drifts up to a pixel across the atlas and clips glyphs.
-  const float uscale = 511.0f;
+  const float uscale = float(f.tex_w - 1);
   const float vscale = float(f.tex_h - 1);
   int max_row = 0;
   for (uint32_t i = 0; i < slots && kFirst + (i + 1) * kRec <= d.size() - kTex; ++i) {
@@ -145,7 +164,7 @@ inline bool Load(const std::filesystem::path& path, int which = kLarge) {
     g.width = detail::be16(r + 18);
     g.advance = detail::be16(r + 20);
     // Unused slots are filler bytes: reject anything off the atlas.
-    g.valid = g.u0 >= 0 && g.u1 <= 512.5f && g.v0 >= 0 && g.v1 <= vscale + 0.5f && g.u1 >= g.u0 &&
+    g.valid = g.u0 >= 0 && g.u1 <= uscale + 0.5f && g.v0 >= 0 && g.v1 <= vscale + 0.5f && g.u1 >= g.u0 &&
               g.v1 > g.v0 && g.advance > 0 && g.advance < 128;
     if (!g.valid) break;
     max_row = std::max(max_row, int(g.v1 + 1.0f));
@@ -156,18 +175,19 @@ inline bool Load(const std::filesystem::path& path, int which = kLarge) {
     return false;
   }
   f.atlas_rows = std::min(max_row, f.tex_h);
-  f.coverage.assign(size_t(512) * f.atlas_rows, 0);
+  f.coverage.assign(size_t(f.tex_w) * f.atlas_rows, 0);
   const uint8_t* tex = d.data() + d.size() - kTex;
+  const unsigned width_blocks = unsigned(f.tex_w) / 4;
   for (uint32_t by = 0; by * 4 < uint32_t(f.atlas_rows); ++by) {
-    for (uint32_t bx = 0; bx < 128; ++bx) {
-      const uint32_t off = detail::tiled_offset(bx, by, 128);
+    for (uint32_t bx = 0; bx < width_blocks; ++bx) {
+      const uint32_t off = detail::tiled_offset(bx, by, width_blocks);
       if (off + 8 > kTex) continue;
       uint8_t px[16];
       detail::bc4_block(tex + off, px);
       for (int y = 0; y < 4; ++y) {
         const int row = int(by * 4) + y;
         if (row >= f.atlas_rows) break;
-        std::memcpy(&f.coverage[size_t(row) * 512 + bx * 4], px + y * 4, 4);
+        std::memcpy(&f.coverage[size_t(row) * f.tex_w + bx * 4], px + y * 4, 4);
       }
     }
   }
@@ -188,7 +208,7 @@ inline int AddAllToAtlas(ImFontAtlas* atlas) {
   for (int i = 0; i < kSizeCount; ++i) {
     Font& f = font(i);
     if (!f.loaded) continue;
-    f.rect_id = atlas->AddCustomRect(512, f.atlas_rows, nullptr);
+    f.rect_id = atlas->AddCustomRect(f.tex_w, f.atlas_rows, nullptr);
     if (f.rect_id == ImFontAtlasRectId_Invalid) {
       f.error = "no room in the ImGui atlas";
       f.loaded = false;
@@ -206,8 +226,8 @@ inline int AddAllToAtlas(ImFontAtlas* atlas) {
       continue;
     }
     for (int y = 0; y < f.atlas_rows; ++y) {
-      for (int x = 0; x < 512; ++x) {
-        const uint8_t a = f.coverage[size_t(y) * 512 + x];
+      for (int x = 0; x < f.tex_w; ++x) {
+        const uint8_t a = f.coverage[size_t(y) * f.tex_w + x];
         uint8_t* p = static_cast<uint8_t*>(tex->GetPixelsAt(r.x + x, r.y + y));
         if (tex->BytesPerPixel == 4) {
           p[0] = p[1] = p[2] = 255;
@@ -287,8 +307,9 @@ inline void Draw(ImDrawList* dl, ImVec2 pos, float px, float size, ImU32 col, co
   ImFontAtlasRect r;
   if (!f.atlas->GetCustomRect(f.rect_id, &r)) return;
   const float s = px / float(f.line_height);
-  const float du = (r.uv1.x - r.uv0.x) / 512.0f;
+  const float du = (r.uv1.x - r.uv0.x) / float(f.tex_w);
   const float dv = (r.uv1.y - r.uv0.y) / float(f.atlas_rows);
+  const float texture_to_screen = s / f.atlas_scale;
   const ImTextureRef tex = dl->_CmdHeader.TexRef;
   float x = pos.x;
   for (const char* p = text; *p;) {
@@ -297,8 +318,8 @@ inline void Draw(ImDrawList* dl, ImVec2 pos, float px, float size, ImU32 col, co
     const Glyph& g = f.glyphs[gi];
     if (g.u1 > g.u0 + 0.5f) {
       const float gx = x + g.bearing * s;
-      const float gw = (g.u1 - g.u0) * s;
-      const float gh = (g.v1 - g.v0) * s;
+      const float gw = (g.u1 - g.u0) * texture_to_screen;
+      const float gh = (g.v1 - g.v0) * texture_to_screen;
       dl->AddImage(tex, ImVec2(gx, pos.y), ImVec2(gx + gw, pos.y + gh),
                    ImVec2(r.uv0.x + g.u0 * du, r.uv0.y + g.v0 * dv),
                    ImVec2(r.uv0.x + g.u1 * du, r.uv0.y + g.v1 * dv), col);

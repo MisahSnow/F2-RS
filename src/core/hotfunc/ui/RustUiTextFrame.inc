@@ -1,0 +1,12 @@
+UI_ENTRY(0x82C09968, ProcessAndProcessAndProcess1560_82C09968, Refresh)
+UI_HOOK(0x82C0A6A0, UIText_RenderElement, fable2_rust_render_text_element)
+UI_HOOK(0x82C0A8F8, UIText_RenderSegment, fable2_rust_render_text_segment)
+UI_ENTRY(0x82C0AA60, ProcessAndProcessAndProcess2293_82C0AA60, Configure)
+UI_ENTRY(0x82C0AC38, ProcessAndProcessAndProcess2294_82C0AC38, Create)
+UI_HOOK(0x82C0ACD0, UIText_RenderCurrentObject, fable2_rust_render_current_text_object)
+UI_HOOK(0x82C0AD60, UIText_RenderCurrent, fable2_rust_render_current_text)
+UI_ENTRY(0x82C0AD70, sub_82C0AD70, Initialize)
+UI_ENTRY(0x82C0ADF8, ProcessAndProcessAndProcess2295_82C0ADF8, CreateCurrent)
+
+UI_CALLEE(ProcessAndProcessAndProcess1321_82C492A0, PollEvent)
+UI_CALLEE(sub_82C48FE0, ResetProvider)

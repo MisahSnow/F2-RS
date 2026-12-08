@@ -649,6 +649,10 @@ inline void append_segment(PPCContext& ctx, uint8_t* base, uint32_t seg, uint32_
 
 namespace fable2::textappend {
 
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_font_lookup_glyph);
+#endif
+
 extern "C" void UIFont_LookupGlyph(PPCContext& __restrict ctx, uint8_t* base) {
   if (fable2::textappend::probe_on()) {
     static std::atomic<int> n{0};
@@ -665,7 +669,11 @@ extern "C" void UIFont_LookupGlyph(PPCContext& __restrict ctx, uint8_t* base) {
     }
   }
   if (fable2::uir::hook("UIFont_LookupGlyph", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_font_lookup_glyph(ctx, base);
+#else
   __imp__UIFont_LookupGlyph(ctx, base);
+#endif
 }
 
 // x-shift applied to each emitted glyph (FABLE2_TA_SHIFT, default 50000).
@@ -708,6 +716,10 @@ inline int64_t move_y() {
   return v;
 }
 
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_emit_glyph_quad);
+#endif
+
 extern "C" void UIFont_EmitGlyphQuad(PPCContext& __restrict ctx, uint8_t* base) {
   // Move the prompt text: shift the glyph-node x (r4) for the layout pass.
   if (move_x() != 0) {
@@ -730,7 +742,11 @@ extern "C" void UIFont_EmitGlyphQuad(PPCContext& __restrict ctx, uint8_t* base) 
     }
   }
   if (fable2::uir::hook("UIFont_EmitGlyphQuad", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_emit_glyph_quad(ctx, base);
+#else
   __imp__UIFont_EmitGlyphQuad(ctx, base);
+#endif
 }
 
 // ===========================================================================
@@ -824,6 +840,10 @@ extern "C" void ProcessAndProcessAndProcess758_82C52A80(PPCContext& __restrict c
 // Hook: per-element draw (r3 = element, r4 = render context)
 // ===========================================================================
 
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_draw_text_element);
+#endif
+
 extern "C" void UITextElement_Draw(PPCContext& __restrict ctx, uint8_t* base) {
   // Track which elements are actually being drawn (for safe append targets).
   {
@@ -845,7 +865,15 @@ extern "C" void UITextElement_Draw(PPCContext& __restrict ctx, uint8_t* base) {
       fable2::textappend::probe_element(base, (uint32_t)ctx.r3.u64, (uint32_t)ctx.r4.u64);
   }
   if (fable2::uir::hook("UITextElement_Draw", ctx, base)) return;
+  if (fable2::hotfuncs::enabled()) {
+    fable2::hotfuncs::tick(fable2::hotfuncs::kSub_82C09018);
+    fable2::hotfuncs::start_writer();
+  }
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_draw_text_element(ctx, base);
+#else
   __imp__UITextElement_Draw(ctx, base);
+#endif
   // Shift the per-glyph vertex x AFTER the state builder built the vertex data
   // (and BEFORE the vertex-emitting calls UITextElement_GrowBuffer/sub_82C0A230 run), so
   // the draw uses the shifted x.
@@ -867,6 +895,9 @@ extern "C" void UITextElement_Draw(PPCContext& __restrict ctx, uint8_t* base) {
 // (The UIText_RenderElement hook lives in fable2_glyph_probe.h and calls
 // fable2::glyphprobe::shift_run_x to move the on-screen text.)
 
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_render_text_segment);
+#endif
 extern "C" void UIText_RenderSegment(PPCContext& __restrict ctx, uint8_t* base) {
   const bool do_append = fable2::textappend::append_on();
   if (fable2::textappend::probe_on()) {
@@ -876,7 +907,15 @@ extern "C" void UIText_RenderSegment(PPCContext& __restrict ctx, uint8_t* base) 
       fable2::textappend::probe_segment(base, (uint32_t)ctx.r3.u64, (uint32_t)ctx.r4.u64);
   }
   if (fable2::uir::hook("UIText_RenderSegment", ctx, base)) return;
+  if (fable2::hotfuncs::enabled()) {
+    fable2::hotfuncs::tick(fable2::hotfuncs::kUIText_RenderSegment);
+    fable2::hotfuncs::start_writer();
+  }
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_render_text_segment(ctx, base);
+#else
   __imp__UIText_RenderSegment(ctx, base);
+#endif
   // The append is now done by shifting the glyph x in UIFont_EmitGlyphQuad
   // (see below); the element-clone path is disabled.
   (void)do_append;

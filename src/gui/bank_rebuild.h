@@ -23,6 +23,9 @@
 #include <vector>
 #include <zlib-ng.h>
 
+#ifdef FABLE2_RUST_HOST
+#include "rust_bank_rebuild.h"
+#else
 namespace fable2::gui {
 
 // One directory entry, in table order (used to rebuild the table).
@@ -262,5 +265,6 @@ inline bool RebuildHeaderBank(const std::vector<uint8_t>& bank,
 }
 
 }  // namespace fable2::gui
+#endif
 
 #endif

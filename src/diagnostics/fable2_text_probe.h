@@ -269,6 +269,10 @@ extern "C" void UITextContainer_ProcessChildren(PPCContext& ctx, uint8_t* base) 
 // class (vtable 0x8200A118). Derived items are constructed ~84x/s while the
 // title text is on screen (per-frame regeneration). Dump each unique object
 // (fully constructed by the time slot 1 runs) with its referenced memory.
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_dispatch_text_item);
+#endif
+
 extern "C" void UITextItem_Dispatch(PPCContext& ctx, uint8_t* base) {
   // State classifier on-screen-text evidence (fable2_state_probe.h).
   fable2::stateprobe::sample_text_item(base, ctx);
@@ -282,5 +286,9 @@ extern "C" void UITextItem_Dispatch(PPCContext& ctx, uint8_t* base) {
     fable2::textprobe::run(base, ctx, now_us);
   }
   if (fable2::uir::hook("UITextItem_Dispatch", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_dispatch_text_item(ctx, base);
+#else
   __imp__UITextItem_Dispatch(ctx, base);
+#endif
 }

@@ -13,6 +13,7 @@
 #include "fable_2_pch.h"
 
 #include "core/fable2_scene_resolution.h"
+#include "core/fable2_graphics_settings.h"
 #include "core/fable2_patches.h"
 #include "core/fable2_rust_host.h"
 
@@ -25,6 +26,21 @@
 
 #include <rex/cvar.h>
 #include <rex/logging/macros.h>
+
+#ifdef FABLE2_RUST_HOST
+#include <rex/filesystem.h>
+#include <toml++/toml.hpp>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <mutex>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+#endif
 
 REXCVAR_DECLARE(bool, disable_msaa);
 
@@ -39,6 +55,9 @@ using host::Extent;
 
 std::optional<Extent> guest_extent;
 uint32_t native_tile_count = 0;
+#ifdef FABLE2_RUST_HOST
+std::array<uint32_t, 2> applied_resolution{};
+#endif
 
 uint32_t NativeBandHeight(Extent pixels) {
   return ((pixels.height + 1u) / 2u + 31u) & ~31u;
@@ -99,6 +118,9 @@ uint32_t AxisScale(uint32_t pixels, uint32_t backbuffer_size) {
 StartupDrawScale::StartupDrawScale() {
   guest_extent.reset();
   native_tile_count = 0;
+#ifdef FABLE2_RUST_HOST
+  applied_resolution = {};
+#endif
   const std::string_view setting = REXCVAR_GET(scene_resolution);
   if (setting.empty()) return;
 #ifdef FABLE2_RUST_HOST
@@ -146,6 +168,9 @@ StartupDrawScale::StartupDrawScale() {
   }
   native_tile_count = native_banks * 2048;
   guest_extent = Extent{pixels.width / x, pixels.height / y};
+#ifdef FABLE2_RUST_HOST
+  applied_resolution = {pixels.width, pixels.height};
+#endif
   REXSYS_INFO("[scene-resolution] {}x{} scene, {}x{} guest grid, {}x{} GPU draw scale",
               pixels.width, pixels.height, guest_extent->width, guest_extent->height, x, y);
 }
@@ -160,7 +185,150 @@ void StartupDrawScale::Restore() {
 }
 
 StartupDrawScale::~StartupDrawScale() { Restore(); }
+
+#ifdef FABLE2_RUST_HOST
+std::array<uint32_t, 2> AppliedResolution() { return applied_resolution; }
+
+std::array<uint32_t, 2> RequestedResolution() {
+  const auto setting = rex::cvar::GetFlagByName("scene_resolution");
+  const auto size = host::fable2_host_parse_resolution(setting.data(), setting.size());
+  return {size.width, size.height};
+}
+
+namespace {
+// TOML source positions count UTF-8 code points. Translate just the value's
+// span to bytes so comments and unrelated cvars survive the edit verbatim.
+size_t SourceOffset(std::string_view text, toml::source_position position) {
+  size_t offset = text.starts_with("\xef\xbb\xbf") ? 3 : 0;
+  for (uint32_t line = 1; line < position.line; ++line) {
+    offset = text.find('\n', offset);
+    if (offset == text.npos) return offset;
+    ++offset;
+  }
+  for (uint32_t column = 1; column < position.column; ++column) {
+    if (offset == text.size()) return text.npos;
+    ++offset;
+    while (offset < text.size() && (uint8_t(text[offset]) & 0xc0) == 0x80) ++offset;
+  }
+  return offset;
+}
+
+bool WriteSettings(const std::filesystem::path& path,
+                   std::span<const graphics_settings::ConfigValue> values, bool patches) {
+  std::error_code error;
+  std::string contents;
+  const bool exists = std::filesystem::exists(path, error);
+  if (error) return false;
+  if (exists) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    contents.assign(std::istreambuf_iterator<char>(input), {});
+    if (input.bad()) return false;
+  }
+
+  for (const auto& [key, value] : values) {
+    const auto config = toml::parse(contents);
+    const auto* section = patches ? config["patches"].as_table() : &config;
+    if (const auto* entry = section ? section->get(key) : nullptr) {
+      const size_t start = SourceOffset(contents, entry->source().begin);
+      const size_t end = SourceOffset(contents, entry->source().end);
+      if (start == contents.npos || end == contents.npos || end <= start) return false;
+      contents.replace(start, end - start, value);
+      continue;
+    }
+    const std::string line = std::string(key) + " = " + std::string(value) + "\n";
+    if (!patches) {
+      contents.insert(contents.starts_with("\xef\xbb\xbf") ? 3 : 0, line);
+    } else if (section) {
+      const size_t header = SourceOffset(contents, section->source().begin);
+      if (header == contents.npos || contents[header] != '[') return false;
+      const size_t newline = contents.find('\n', header);
+      if (newline == contents.npos) contents += "\n" + line;
+      else contents.insert(newline + 1, line);
+    } else {
+      if (config.contains("patches")) return false;
+      contents += "\n[patches]\n" + line;
+    }
+  }
+  (void)toml::parse(contents);
+
+#ifdef _WIN32
+  if (contents.size() > MAXDWORD) return false;
+  static uint64_t sequence = 0;  // Serialized by WriteConfig.
+  auto temporary = path;
+  temporary += L".graphics-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+               std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(++sequence);
+  HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr,
+                            CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return false;
+  DWORD bytes_written = 0;
+  const bool written = WriteFile(file, contents.data(), DWORD(contents.size()),
+                                 &bytes_written, nullptr) &&
+                       bytes_written == contents.size() && FlushFileBuffers(file);
+  if (CloseHandle(file) && written &&
+      MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    return true;
+  }
+  std::filesystem::remove(temporary, error);
+  return false;
+#else
+  std::string temporary = path.string() + ".graphics-XXXXXX";
+  const int fd = mkstemp(temporary.data());
+  if (fd < 0) return false;
+  bool written = false;
+  if (auto* file = fdopen(fd, "wb")) {
+    written = std::fwrite(contents.data(), 1, contents.size(), file) == contents.size();
+    written = std::fclose(file) == 0 && written;
+  } else {
+    close(fd);
+  }
+  if (written && exists) {
+    const auto permissions = std::filesystem::status(path, error).permissions();
+    if (!error) std::filesystem::permissions(temporary, permissions, error);
+    written = !error;
+  }
+  if (written) {
+    std::filesystem::rename(temporary, path, error);
+    if (!error) return true;
+  }
+  std::filesystem::remove(temporary, error);
+  return false;
+#endif
+}
+}  // namespace
+
+bool SaveResolution(uint32_t width, uint32_t height) {
+  const bool original = !width && !height;
+  if (!original && (width < 320 || height < 240 ||
+      (!NativeTileBanks({width, height}) && (!AxisScale(width, 1280) || !AxisScale(height, 720))))) {
+    return false;
+  }
+  const std::string value = original ? "" : std::to_string(width) + "x" + std::to_string(height);
+  const std::string quoted = "'" + value + "'";
+  const std::array settings{graphics_settings::ConfigValue{"scene_resolution", quoted}};
+  if (!graphics_settings::WriteConfig(settings)) return false;
+  rex::cvar::SetFlagByName("scene_resolution", value);
+  REXSYS_INFO("[graphics options] Saved scene resolution '{}'", original ? "Original" : value);
+  return true;
+}
+#endif
 }  // namespace fable2::scene_resolution
+
+#ifdef FABLE2_RUST_HOST
+bool fable2::graphics_settings::WriteConfig(std::span<const ConfigValue> values, bool patches) {
+  static std::mutex write_mutex;
+  std::lock_guard lock(write_mutex);
+  const char* filename = patches ? "fable2_config.toml" : "fable_2.toml";
+  try {
+    if (scene_resolution::WriteSettings(rex::filesystem::GetExecutableFolder() / filename,
+                                        values, patches)) return true;
+  } catch (const std::exception& error) {
+    REXSYS_WARN("[graphics options] {}", error.what());
+  }
+  REXSYS_WARN("[graphics options] Could not save {}", filename);
+  return false;
+}
+#endif
 
 extern "C" void __imp__InitRenderSettings_8238DE58(PPCContext& ctx, uint8_t* base);
 

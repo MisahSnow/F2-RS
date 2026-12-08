@@ -1,0 +1,6 @@
+UI_ENTRY(0x82BACFB0, ConstructNode32_82BACFB0, ConstructSmall)
+UI_ENTRY(0x82BAD0A8, ConstructAndAppend68Byte_82BAD0A8, ConstructExpanded)
+UI_ENTRY(0x82BAD5B0, sub_82BAD5B0, DispatchNodeBindings)
+UI_ENTRY(0x82BAD8A8, ProcessObject_82BAD8A8, AppendWidgetRow)
+UI_ENTRY(0x82BAE190, sub_82BAE190, CopyWidgetBlob)
+UI_ENTRY(0x82BAF540, ProcessAndCheckCount_82BAF540, AssignSelection)

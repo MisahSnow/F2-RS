@@ -187,6 +187,13 @@ name = "fable2_hook_gui_every_tick"
 registers = []
 jump_address_on_true = 0x82278D40
 
+# Open a complete front-end draw packet on a render pulse while a native
+# list animation is active. The fixed-step tick count in r30 is untouched.
+[[entrypoint.midasm_hook]]
+address = 0x823555F4
+name = "fable2_front_menu_draw_on_render_pulse"
+registers = ["r11"]
+
 # Match the D3D presentation surface and the active MSAA tile layout to the
 # configured scene before the game builds dependent render targets.
 [[entrypoint.midasm_hook]]

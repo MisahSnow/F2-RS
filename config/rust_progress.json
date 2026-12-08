@@ -1,0 +1,2875 @@
+{
+  "windows_build": {
+    "target": "x86_64-pc-windows-msvc",
+    "artifact": "F2-RS-v0.1.0-windows-x64.zip",
+    "receipt": "config/release_verification.json",
+    "verification": "GE-Proton10-34 with Vulkan loaded a copied GOTY save and exercised Graphics options. At 3440x1440 in the same Bowerstone Old Town view, guest FPS rose from 30.0 to 61.29 with the limit set to 80. The menu followed 144 Hz. The original startup widget and all 571 Rust-indexed shader programs loaded. Native Windows and Direct3D 12 remain untested."
+  },
+  "progress_viewer": {
+    "detail": "Lists engine components and Xbox 360 translation dependencies by area, and counts installed Xbox and UI entry points individually. Provides five-second automatic refresh and a manual Refresh button.",
+    "verification": "Checked the grouped Engine tab in GTK 4 against the installed executable. Verified component counts, all eight headings, and scrolling. Confirmed that pending Rust helpers preserve installed entry-point counts and checked six earlier builds against their install receipts. Opened the Translation Layer tab in GTK 4 and verified all 17 entries, their group headings, and source tooltips."
+  },
+  "guest_entries": 61007,
+  "ui_inventory": {
+    "mapped": 1618,
+    "regions": [
+      {
+        "name": "Gameface",
+        "start": "0x82BA0000",
+        "end": "0x82BE0000"
+      },
+      {
+        "name": "Text widget runtime",
+        "start": "0x82BF7DF0",
+        "end": "0x82C11000"
+      }
+    ],
+    "named_entries": [
+      "FrontMenu_PollEventQueue",
+      "FrontMenu_PressBitDispatch",
+      "UIText_FrameRenderIter",
+      "FrontMenu_HandleEvent",
+      "FrontMenu_Populate",
+      "FrontMenu_InputEvent",
+      "FrontMenu_EnsureElement"
+    ]
+  },
+  "engine": [
+    {
+      "area": "User interface",
+      "name": "HUD and menu geometry",
+      "status": "Native",
+      "rust_symbols": [
+        "fable2_ui_fit_quad",
+        "fable2_ui_project_loading_widget",
+        "fable2_ui_correct_modal"
+      ],
+      "detail": "Projects the save-verification banner and fits loading artwork, the opening title fade and panorama, modal backdrops, panel edges, and text.",
+      "source": "src/core/fable2_fit_window_ui.h"
+    },
+    {
+      "area": "User interface",
+      "name": "Startup loading screen",
+      "status": "Partial",
+      "rust_symbols": ["fable2_host_texture_directory", "fable2_ui_decode_texture"],
+      "detail": "Rust reads and decodes the original artwork and loading-widget textures. The host uses the game's parchment layout and plays its 25 gear frames at 15 Hz until title input is available.",
+      "source": "src/core/fable2_startup_screen.h"
+    },
+    {
+      "area": "User interface",
+      "name": "Gameface event handling",
+      "status": "Native",
+      "rust_symbols": [
+        "fable2_ui_record_event",
+        "fable2_ui_book_event"
+      ],
+      "detail": "Tracks title readiness for the startup screen, UI events and ownership of the currently displayed book canvas.",
+      "source": "src/core/fable2_ui_events.h"
+    },
+    {
+      "area": "User interface",
+      "name": "Menu navigation and animation",
+      "status": "Native",
+      "rust_symbols": ["fable2_menu_pending_input", "fable2_menu_find_held_input", "fable2_menu_navigation"],
+      "detail": "Rust advances held-repeat timing and samples expandable-list movement against a monotonic clock. The 108 ms ease-out starts from the current row position when a new input interrupts it. Render submissions request intermediate GameFace updates between simulation ticks. The regular GameFace update publishes the exact destination and completes the scroll tracks together. While a menu is open, the GPU frame limiter follows the current refresh rate of the display showing the window, including monitor and mode changes. It uses the configured gameplay cap when the menu closes or the display rate is unavailable.",
+      "source": "rust/host/src/ui_menu_navigation.rs"
+    },
+    {
+      "area": "User interface",
+      "name": "Graphics options and resolution",
+      "status": "Partial",
+      "detail": "GameFace draws the Graphics menu on Linux and Windows inside the original pause Options screen. Its Display and Image Quality pages expose the gameplay frame limit, window mode, monitor, VSync, aspect ratio, MSAA, FXAA, texture filtering, motion blur, and near-shadow softness alongside scene resolution. The host saves individual settings and marks renderer changes that take effect on restart. Gameplay frame choices also set the guest vblank pacing, so limits above 30 FPS work with presentation VSync on. The menu frame cap follows the active display.",
+      "source": "src/core/fable2_graphics_options.inc"
+    },
+    {
+      "area": "User interface",
+      "name": "GUI texture banks",
+      "status": "Native",
+      "rust_symbols": [
+        "fable2_host_texture_directory",
+        "fable2_ui_rebuild_texture_bank",
+        "fable2_ui_rebuild_header_bank"
+      ],
+      "detail": "Reads standard and chunked texture directories for startup artwork and rebuilds GUI banks for keyboard prompts.",
+      "source": "src/gui/rust_bank_rebuild.h"
+    },
+    {
+      "area": "User interface",
+      "name": "GUI texture codec",
+      "status": "Native",
+      "rust_symbols": [
+        "fable2_ui_decode_texture",
+        "fable2_ui_encode_bc3"
+      ],
+      "detail": "Decodes tiled ARGB and BC3 textures and encodes replacement BC3 blocks.",
+      "source": "src/gui/rust_gui_tex_codec.h"
+    },
+    {
+      "area": "User interface",
+      "name": "Keyboard prompt overlays",
+      "status": "Partial",
+      "rust_symbols": [
+        "fable2_ui_prompt_labels",
+        "fable2_ui_compose_keycap"
+      ],
+      "detail": "Rust resolves prompt labels and composites overlays. The C++ font renderer supplies the source glyphs.",
+      "source": "src/gui/keycap_render.cpp"
+    },
+    {
+      "area": "User interface",
+      "name": "Front menu and save selection",
+      "status": "Partial",
+      "detail": "Rust handles mapped population, input routing, and save-row routines. Other menu behavior still uses the original code.",
+      "source": "rust/host/src/ui_front_menu.rs",
+      "rust_symbols": [
+        "fable2_ui_front_menu_populate",
+        "fable2_ui_front_menu_event"
+      ]
+    },
+    {
+      "area": "User interface",
+      "name": "Gameface widgets and controls",
+      "status": "Partial",
+      "detail": "Rust handles mapped widget state, value records, child traversal, and lifetime operations. Book menus adapt to the ultrawide viewport.",
+      "source": "rust/host/src/ui_control_state.rs",
+      "rust_symbols": [
+        "fable2_ui_widget_control_storage",
+        "fable2_ui_dispatch_widget_children"
+      ]
+    },
+    {
+      "area": "User interface",
+      "name": "Gameface memory pools",
+      "status": "Partial",
+      "detail": "Rust handles mapped allocation bookkeeping, pool maintenance, and buffer and string operations.",
+      "source": "rust/host/src/ui_pool.rs",
+      "rust_symbols": [
+        "fable2_ui_pool_class_for_size",
+        "fable2_ui_release_pool_bank"
+      ]
+    },
+    {
+      "area": "User interface",
+      "name": "Gameface scripting and libraries",
+      "status": "Partial",
+      "detail": "Rust implements mapped Lua value, table, string, pattern, collector, and call-frame operations, plus prototype validation, debug information, and error formatting. The game still uses guest-memory adapters and runtime callbacks.",
+      "source": "rust/host/src/ui_script_values.rs",
+      "rust_symbols": [
+        "fable2_ui_read_field",
+        "fable2_ui_pattern_atom",
+        "fable2_ui_append_script_word",
+        "fable2_ui_script_arithmetic",
+        "fable2_ui_validate_script_prototype",
+        "fable2_ui_script_format_action"
+      ]
+    },
+    {
+      "area": "User interface",
+      "name": "UI resource loading and requests",
+      "status": "Partial",
+      "detail": "Rust handles mapped resource format dispatch, request queues, and module lifetime operations.",
+      "source": "rust/host/src/ui_content_load.rs",
+      "rust_symbols": [
+        "fable2_ui_load_content",
+        "fable2_ui_reload_resource_queue"
+      ]
+    },
+    {
+      "area": "User interface",
+      "name": "Text layout, markup, and fonts",
+      "status": "Partial",
+      "detail": "Rust covers mapped text objects, glyph queries, measurement, layout refresh, and markup. Western menus and the photo-mode overlay support 2× and 4× glyph atlases. The Linux Vulkan renderer bypasses FXAA on the title and book menus, then restores the configured effect when they close.",
+      "source": "rust/host/src/ui_font_routes.rs",
+      "rust_symbols": [
+        "fable2_ui_font_route_glyph_query",
+        "fable2_ui_glyph_interpolate"
+      ]
+    },
+    {
+      "area": "User interface",
+      "name": "UI rendering and command queues",
+      "status": "Partial",
+      "detail": "Rust handles mapped UI command records and queue processing. Presentation still uses the graphics backend.",
+      "source": "rust/host/src/ui_render_queue.rs",
+      "rust_symbols": [
+        "fable2_ui_render_queue_layout",
+        "fable2_ui_dispatch_queued_text"
+      ]
+    },
+    {
+      "area": "Rendering and display",
+      "name": "Shader-cache indexing",
+      "status": "Native",
+      "detail": "Builds and validates the startup shader-bank index.",
+      "source": "rust/host/src/shader_cache.rs",
+      "rust_symbols": [
+        "fable2_host_prepare_shader_cache"
+      ]
+    },
+    {
+      "area": "Rendering and display",
+      "name": "Display-device lifecycle and scaling",
+      "status": "Partial",
+      "detail": "Rust implements the mapped display lifecycle, diagnostics, transfer queues, frame timing and scaler calculations. GPU submission and kernel services use the existing runtime.",
+      "source": "rust/host/src/ui_display_device.rs",
+      "rust_symbols": [
+        "fable2_ui_display_device"
+      ]
+    },
+    {
+      "area": "Rendering and display",
+      "name": "Vulkan command processing and presentation",
+      "status": "Unported",
+      "detail": "ReXGlue handles Xenos draw commands, Vulkan submission, presentation, and synchronization.",
+      "source": "thirdparty/rexglue-sdk/src/graphics/vulkan"
+    },
+    {
+      "area": "Rendering and display",
+      "name": "Shader translation and pipelines",
+      "status": "Unported",
+      "detail": "ReXGlue translates Xenos shaders and caches the Vulkan pipelines. Pixel shaders with hardware-computed cubemap gradients now let Vulkan choose the sampling footprint and keep the game's mip bias. Verified with Oakfield windows and Old Town windows and bottles at 3440×1440.",
+      "source": "thirdparty/rexglue-sdk/src/graphics/pipeline"
+    },
+    {
+      "area": "Rendering and display",
+      "name": "GPU textures, render targets, and shared memory",
+      "status": "Unported",
+      "detail": "The C++ graphics backend manages guest GPU memory, resolves, and texture and render-target caches.",
+      "source": "thirdparty/rexglue-sdk/src/graphics/vulkan"
+    },
+    {
+      "area": "Rendering and display",
+      "name": "Materials, lighting, shadows, and post-processing",
+      "status": "Unported",
+      "detail": "Rendering effects use the original game shaders and existing graphics integration.",
+      "source": "thirdparty/rexglue-sdk/src/graphics/fable2"
+    },
+    {
+      "area": "Rendering and display",
+      "name": "Geometry, terrain, and skinning",
+      "status": "Unported",
+      "detail": "The original renderer and ReXGlue draw terrain meshes and skinned characters.",
+      "source": "thirdparty/rexglue-sdk/src/graphics/fable2"
+    },
+    {
+      "area": "Rendering and display",
+      "name": "Particles and decals",
+      "status": "Unported",
+      "detail": "The original game runs particle and decal emitters, lifetimes, and rendering behavior.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "Rendering and display",
+      "name": "Character animation and morphing",
+      "status": "Unported",
+      "detail": "The original game runs animation playback, character poses, and appearance changes.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "Input and camera",
+      "name": "Input and display helpers",
+      "status": "Partial",
+      "detail": "Rust handles bindings, stick calculations, and display sizing. ReXGlue still runs the input and window backends.",
+      "source": "rust/host/src/input.rs",
+      "rust_symbols": [
+        "fable2_host_parse_bindings",
+        "fable2_host_parse_resolution"
+      ]
+    },
+    {
+      "area": "Input and camera",
+      "name": "Controller and window backends",
+      "status": "Unported",
+      "detail": "ReXGlue and SDL handle physical devices, rumble, event delivery, and Linux window integration.",
+      "source": "thirdparty/rexglue-sdk/src/input"
+    },
+    {
+      "area": "Input and camera",
+      "name": "Gameplay input, camera, and targeting",
+      "status": "Unported",
+      "detail": "The original game and C++ hooks drive gameplay action dispatch, camera modes, aiming, and target selection.",
+      "source": "src/core/hotfunc/camera"
+    },
+    {
+      "area": "Input and camera",
+      "name": "Photo Mode controls",
+      "status": "Unported",
+      "detail": "The C++ Photo Mode integration handles camera controls, settings, and the overlay.",
+      "source": "src/core/fable2_photo_mode.h"
+    },
+    {
+      "area": "Audio and video",
+      "name": "Audio decoding, mixing, and output",
+      "status": "Unported",
+      "detail": "ReXGlue handles XMA audio and host SDL output. The original game supplies its audio streams and mix behavior.",
+      "source": "thirdparty/rexglue-sdk/src/audio"
+    },
+    {
+      "area": "Audio and video",
+      "name": "Sound events, voice, and adaptive music",
+      "status": "Unported",
+      "detail": "The original game handles sound triggers, spoken lines, ambience, and music transitions.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "Audio and video",
+      "name": "Video playback",
+      "status": "Unported",
+      "detail": "The original game drives pre-rendered movie playback and uses the current Xbox video services.",
+      "source": "thirdparty/rexglue-sdk/src/kernel/xam/xam_video.cpp"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "World loading and region transitions",
+      "status": "Unported",
+      "detail": "The original game handles level entry, region changes, spawn points, and loading state.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "World entities and interactions",
+      "status": "Unported",
+      "detail": "The original game creates and updates entities, attaches objects, and dispatches interactions.",
+      "source": "src/core/hotfunc/entity"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Physics, collision, and character movement",
+      "status": "Unported",
+      "detail": "The original game drives collision, physics objects, and the character movement interface.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Navigation, pathfinding, and breadcrumbs",
+      "status": "Unported",
+      "detail": "The original game handles navigation, directed movement, and the quest trail.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "NPC AI, perception, and crowds",
+      "status": "Unported",
+      "detail": "The original game runs character behaviors, perception, population, and group coordination.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Companion dog and henchmen",
+      "status": "Unported",
+      "detail": "The original game runs companion movement, commands, and interactions.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Combat, weapons, and spells",
+      "status": "Unported",
+      "detail": "The original game handles attacks, damage, target selection, and spell behavior.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Hero stats and progression",
+      "status": "Unported",
+      "detail": "The original game owns health, experience, abilities, morality, and related player stats.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Inventory, equipment, and item use",
+      "status": "Unported",
+      "detail": "The original game handles item ownership, equipment, and consumable or carried-item actions.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Quests, objectives, and game flow",
+      "status": "Unported",
+      "detail": "The original game drives quest threads, objective triggers, tutorial progression, and game flow.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Dialogue, cutscenes, and expressions",
+      "status": "Unported",
+      "detail": "The original game runs conversations, interactive cutscenes, NPC reactions, and expressions.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Relationships, families, and factions",
+      "status": "Unported",
+      "detail": "The original game handles affinity, family state, and faction relationships.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Shops, jobs, property, and crime",
+      "status": "Unported",
+      "detail": "The original game runs shopping, work, property interactions, and local crime rules.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "World time, environment, and travel",
+      "status": "Unported",
+      "detail": "The original game drives time and schedules, environment themes, map state, and fast travel.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "World and gameplay",
+      "name": "Co-op and multiplayer gameplay",
+      "status": "Unported",
+      "detail": "The original game owns co-op mode and second-player gameplay rules.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "Scripting and game data",
+      "name": "Gameplay Lua runtime and bindings",
+      "status": "Unported",
+      "detail": "The original Lua runtime and engine bindings run the shipped gameplay scripts.",
+      "source": "src/core/fable2_f5_lua.h"
+    },
+    {
+      "area": "Scripting and game data",
+      "name": "Name hashing and lookup",
+      "status": "Partial",
+      "detail": "Three GOTY routines use Rust for hashing and table lookup or insertion. The existing CRT and allocator still serve those paths.",
+      "source": "rust/name_lookup/README.md",
+      "rust_symbols": [
+        "fable2_name_hash",
+        "fable2_name_hash_folded",
+        "fable2_name_lookup"
+      ]
+    },
+    {
+      "area": "Scripting and game data",
+      "name": "Game records and world content",
+      "status": "Unported",
+      "detail": "The original loaders handle game databases, world data, and asset references.",
+      "source": "FABLE2_LUA_API.md"
+    },
+    {
+      "area": "Scripting and game data",
+      "name": "Localization and subtitles",
+      "status": "Unported",
+      "detail": "The original game loads and resolves localized content. Ported UI layout and text routines consume those strings.",
+      "source": "docs/feature/brazilian_portuguese/overview.md"
+    },
+    {
+      "area": "Scripting and game data",
+      "name": "Asset archives, decompression, and filesystem",
+      "status": "Unported",
+      "detail": "ReXGlue handles the virtual filesystem. Archive loading and decompression use existing game and C++ code.",
+      "source": "thirdparty/rexglue-sdk/src/filesystem"
+    },
+    {
+      "area": "Scripting and game data",
+      "name": "Save serialization, profiles, and DLC",
+      "status": "Unported",
+      "detail": "The original game and Xbox content services own save data, profile storage, and DLC mounting.",
+      "source": "thirdparty/rexglue-sdk/src/kernel/xam/xam_content.cpp"
+    },
+    {
+      "area": "Platform and compatibility",
+      "name": "Executable loading and PowerPC compatibility",
+      "status": "Partial",
+      "detail": "ReXGlue loads and runs the recompiled executable. Rust handles mapped PowerPC register saves and restores.",
+      "source": "rust/host/src/register_stack.rs",
+      "rust_symbols": [
+        "fable2_guest_save_gpr",
+        "fable2_guest_restore_gpr",
+        "fable2_guest_save_fpr",
+        "fable2_guest_restore_fpr"
+      ]
+    },
+    {
+      "area": "Platform and compatibility",
+      "name": "Memory, allocation, and object lifetime",
+      "status": "Unported",
+      "detail": "The original engine and ReXGlue manage general heaps, guest memory mapping, and object lifetimes.",
+      "source": "FUNCTION_NAMES.md"
+    },
+    {
+      "area": "Platform and compatibility",
+      "name": "Threads, synchronization, and frame scheduling",
+      "status": "Unported",
+      "detail": "The original game and C++ runtime own worker scheduling, frame callbacks, waits, and synchronization.",
+      "source": "src/core/hotfunc/frame"
+    },
+    {
+      "area": "Platform and compatibility",
+      "name": "Xbox kernel services and notifications",
+      "status": "Unported",
+      "detail": "ReXGlue implements platform calls and notifications used by the original executable.",
+      "source": "thirdparty/rexglue-sdk/src/kernel"
+    },
+    {
+      "area": "Platform and compatibility",
+      "name": "Networking and Xbox Live services",
+      "status": "Unported",
+      "detail": "The existing ReXGlue networking and platform service layer handles the title’s service calls.",
+      "source": "thirdparty/rexglue-sdk/src/kernel/xam/xam_net.cpp"
+    },
+    {
+      "area": "Platform and compatibility",
+      "name": "Achievements, user identity, and sign-in",
+      "status": "Unported",
+      "detail": "The Xbox compatibility layer handles user sessions, sign-in, and achievement services.",
+      "source": "thirdparty/rexglue-sdk/src/system/achievement_manager.cpp"
+    },
+    {
+      "area": "Host tools and diagnostics",
+      "name": "Settings and diagnostics",
+      "status": "Partial",
+      "detail": "Rust handles settings edits, PNG screenshots, integrity checks, and frame statistics.",
+      "source": "rust/host/src/lib.rs",
+      "rust_symbols": [
+        "fable2_host_setting_edit",
+        "fable2_host_save_png",
+        "fable2_host_sha256",
+        "fable2_host_frame_stats"
+      ]
+    },
+    {
+      "area": "Host tools and diagnostics",
+      "name": "Debug console, script injection, and tracing",
+      "status": "Unported",
+      "detail": "The C++ host exposes diagnostic commands, Lua injection, probes, and tracing.",
+      "source": "src/core/fable2_console.h"
+    }
+  ],
+  "translation_layers": [
+    {
+      "area": "CPU and guest memory",
+      "name": "PowerPC recompiler and indirect calls",
+      "status": "Guest runtime",
+      "detail": "ReXGlue statically translates remaining PowerPC routines to host code. Its dispatcher resolves guest addresses for indirect calls from recompiled code.",
+      "source": "thirdparty/rexglue-sdk/src/system/function_dispatcher.cpp"
+    },
+    {
+      "area": "CPU and guest memory",
+      "name": "PowerPC calling convention and Rust adapters",
+      "status": "Guest runtime",
+      "detail": "Recompiled callers pass registers, stack arguments and guest pointers into Rust-backed routines. Adapters marshal arguments and write results back in the guest layout.",
+      "source": "src/core/hotfunc/ui/RustUiGuestFrame.h"
+    },
+    {
+      "area": "CPU and guest memory",
+      "name": "Guest address space and memory-mapped I/O",
+      "status": "Guest runtime",
+      "detail": "Translate 32-bit guest addresses, allocation and protection requests, and memory-mapped device accesses onto the host. Guest structures retain their Xbox byte order and layout.",
+      "source": "thirdparty/rexglue-sdk/src/system"
+    },
+    {
+      "area": "CPU and guest memory",
+      "name": "Xbox executable and module loading",
+      "status": "Guest runtime",
+      "detail": "Load the XEX image, map guest sections and resolve Xbox imports to host implementations for the recompiled executable.",
+      "source": "thirdparty/rexglue-sdk/src/system/xex_module.cpp"
+    },
+    {
+      "area": "Graphics and display",
+      "name": "Xenos GPU commands and display timing",
+      "status": "Guest runtime",
+      "detail": "Translate Xbox GPU register writes and command packets into Vulkan work, and provide the swap and vblank behavior the guest expects.",
+      "source": "thirdparty/rexglue-sdk/src/graphics/command_processor.cpp"
+    },
+    {
+      "area": "Graphics and display",
+      "name": "Xenos shaders",
+      "status": "Guest runtime",
+      "detail": "Translate guest shader microcode into SPIR-V and build Vulkan pipelines for guest draw calls.",
+      "source": "thirdparty/rexglue-sdk/src/graphics/pipeline/shader"
+    },
+    {
+      "area": "Graphics and display",
+      "name": "Xbox GPU memory and render targets",
+      "status": "Guest runtime",
+      "detail": "Map shared guest GPU memory and Xbox eDRAM render targets to Vulkan resources, including resolves and writes back to guest memory.",
+      "source": "thirdparty/rexglue-sdk/src/graphics/vulkan/render_target_cache.cpp"
+    },
+    {
+      "area": "Graphics and display",
+      "name": "Xbox textures and GUI banks",
+      "status": "Original data",
+      "detail": "Read texture-bank records and convert Xbox byte order, tiled layouts and compressed texture data into resources the host can use.",
+      "source": "src/gui/gui_tex_codec.h"
+    },
+    {
+      "area": "Input and audio",
+      "name": "Xbox controller state and rumble",
+      "status": "Guest runtime",
+      "detail": "Expose host controllers and keyboard or mouse emulation through XAM pad slots, button and axis state, and vibration calls.",
+      "source": "thirdparty/rexglue-sdk/src/kernel/xam/xam_input.cpp"
+    },
+    {
+      "area": "Input and audio",
+      "name": "Xbox audio device and buffers",
+      "status": "Guest runtime",
+      "detail": "Bridge guest audio clients, sample buffers and callbacks to the host audio driver.",
+      "source": "thirdparty/rexglue-sdk/src/kernel/xboxkrnl/xboxkrnl_audio.cpp"
+    },
+    {
+      "area": "Input and audio",
+      "name": "XMA audio streams",
+      "status": "Original data",
+      "detail": "Decode Xbox XMA packets into PCM for host playback.",
+      "source": "thirdparty/rexglue-sdk/src/audio/xma_decoder.cpp"
+    },
+    {
+      "area": "Xbox services and storage",
+      "name": "Kernel objects, threads and time",
+      "status": "Guest runtime",
+      "detail": "Implement Xbox thread, wait, event, semaphore and timer behavior with host primitives while preserving guest handles and wait results.",
+      "source": "thirdparty/rexglue-sdk/src/kernel/xboxkrnl/xboxkrnl_threading.cpp"
+    },
+    {
+      "area": "Xbox services and storage",
+      "name": "Xbox paths and file I/O",
+      "status": "Guest runtime",
+      "detail": "Resolve Xbox drive aliases and device paths through the virtual filesystem, and adapt guest file operations to the mounted content.",
+      "source": "thirdparty/rexglue-sdk/src/filesystem/virtual_file_system.cpp"
+    },
+    {
+      "area": "Xbox services and storage",
+      "name": "Profiles, sign-in and notifications",
+      "status": "Guest runtime",
+      "detail": "Provide the Xbox user identities, sign-in states, achievement calls and notifications the game expects through XAM.",
+      "source": "thirdparty/rexglue-sdk/src/kernel/xam"
+    },
+    {
+      "area": "Xbox services and storage",
+      "name": "Save and DLC content APIs",
+      "status": "Guest runtime",
+      "detail": "Map Xbox content enumeration, content mounts and save-device operations onto local storage.",
+      "source": "thirdparty/rexglue-sdk/src/kernel/xam/xam_content.cpp"
+    },
+    {
+      "area": "Xbox services and storage",
+      "name": "Xbox disc and content containers",
+      "status": "Original data",
+      "detail": "Read Xbox disc images during extraction and expose supported STFS package contents as files where used.",
+      "source": "tools/x360extract/README.md"
+    },
+    {
+      "area": "Xbox services and storage",
+      "name": "Xbox networking calls",
+      "status": "Guest runtime",
+      "detail": "Adapt Xbox socket calls and address structures to host networking. Xbox Live service coverage depends on the individual XAM implementation.",
+      "source": "thirdparty/rexglue-sdk/src/kernel/xam/xam_net.cpp"
+    }
+  ],
+  "roadmap": [
+    {
+      "id": "goty-ui-entry-points",
+      "name": "GOTY UI entry points",
+      "detail": "Replace all 1,618 mapped UI entry points with native Rust and compare each port against the original."
+    },
+    {
+      "id": "native-ui-widgets",
+      "name": "UI widgets and font rendering",
+      "detail": "Migrate the port's settings and Photo Mode controls, font rendering, and presentation interfaces."
+    },
+    {
+      "id": "rendering",
+      "name": "Vulkan rendering",
+      "detail": "Migrate renderer components behind verified interfaces and compare captured frames."
+    },
+    {
+      "id": "audio",
+      "name": "Audio runtime",
+      "detail": "Migrate decoding, mixing, and output with playback and timing comparisons."
+    },
+    {
+      "id": "scripting",
+      "name": "Scripting runtime",
+      "detail": "Connect the engine to the original game scripts through native Rust interfaces."
+    },
+    {
+      "id": "runtime",
+      "name": "Memory and Xbox runtime services",
+      "detail": "Migrate memory, timing, and platform services as their callers move to Rust."
+    }
+  ],
+  "extra_features": [
+    {
+      "id": "pbr-rendering",
+      "name": "PBR Rendering",
+      "detail": "Add physically based rendering so material properties such as roughness and metalness determine how surfaces reflect light."
+    }
+  ],
+  "compatibility": [
+    {
+      "name": "UI script state",
+      "detail": "Update widget script stacks, execute protected calls, set collector state, and report script errors.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiScriptState.inc",
+      "rust_symbols": [
+        "fable2_ui_compare_script_error_name",
+        "fable2_ui_copy_script_value",
+        "fable2_ui_finish_protected_script_call",
+        "fable2_ui_prepare_protected_script_call",
+        "fable2_ui_recolor_script_environment",
+        "fable2_ui_script_debug_location",
+        "fable2_ui_script_error_frame_distance",
+        "fable2_ui_script_step_top",
+        "fable2_ui_set_script_environment",
+        "fable2_ui_start_script_collector",
+        "fable2_ui_update_script_collector_option"
+      ]
+    },
+    {
+      "name": "Widget name search",
+      "detail": "Resolve and list named widget values from UI scripts.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiWidgetSearch.inc",
+      "rust_symbols": [
+        "fable2_ui_clear_script_to_frame",
+        "fable2_ui_measure_dispatch_text",
+        "fable2_ui_push_script_widget_nil",
+        "fable2_ui_push_script_widget_number",
+        "fable2_ui_script_step_top",
+        "fable2_ui_widget_search_argument",
+        "fable2_ui_widget_search_string"
+      ]
+    },
+    {
+      "name": "Widget stream sections",
+      "detail": "Read widget stream headers, index groups, and name bindings.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiStreamSections.inc",
+      "rust_symbols": [
+        "fable2_ui_append_nested_stream_link",
+        "fable2_ui_link_nested_stream_node",
+        "fable2_ui_reserve_nested_stream_node",
+        "fable2_ui_set_nested_stream_byte",
+        "fable2_ui_set_nested_stream_capacity",
+        "fable2_ui_set_nested_stream_node_flag",
+        "fable2_ui_append_stream_definition_binding",
+        "fable2_ui_append_stream_event",
+        "fable2_ui_append_stream_event_key",
+        "fable2_ui_begin_stream_definition",
+        "fable2_ui_increment_stream_definition",
+        "fable2_ui_stream_stage_result",
+        "fable2_ui_attach_stream_node_binding",
+        "fable2_ui_decode_stream_binding_tag",
+        "fable2_ui_set_stream_table_field",
+        "fable2_ui_stream_symbol_storage",
+        "fable2_ui_append_stream_binding",
+        "fable2_ui_append_stream_index_group",
+        "fable2_ui_append_stream_reference",
+        "fable2_ui_set_stream_byte_order",
+        "fable2_ui_set_stream_dimensions",
+        "fable2_ui_set_stream_revision"
+      ]
+    },
+    {
+      "name": "Owned handle collections",
+      "detail": "Initialize and release indexed widget handle collections.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiOwnedCollection.inc",
+      "rust_symbols": [
+        "fable2_ui_init_serialized_collection",
+        "fable2_ui_handle_collection",
+        "fable2_ui_init_handle_collection_header",
+        "fable2_ui_init_handle_collection_owner",
+        "fable2_ui_set_handle_collection_child"
+      ]
+    },
+    {
+      "name": "Typed widget dispatch",
+      "detail": "Apply widget values and dispatch typed script callbacks.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiScriptApply.inc",
+      "rust_symbols": [
+        "fable2_ui_clear_script_to_frame",
+        "fable2_ui_clear_widget_owner_name",
+        "fable2_ui_measure_dispatch_text",
+        "fable2_ui_push_script_widget_boolean",
+        "fable2_ui_push_script_widget_nil",
+        "fable2_ui_push_script_widget_number",
+        "fable2_ui_push_script_widget_pointer",
+        "fable2_ui_push_typed_script_value",
+        "fable2_ui_script_color_integer",
+        "fable2_ui_script_store_component",
+        "fable2_ui_widget_argument_kind"
+      ]
+    },
+    {
+      "name": "Widget script registration",
+      "detail": "Initialize the script owner and register widget classes, fields, and startup handlers.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiScriptRegistration.inc",
+      "rust_symbols": [
+        "fable2_ui_clear_script_to_frame",
+        "fable2_ui_clear_widget_owner_name",
+        "fable2_ui_copy_script_value",
+        "fable2_ui_init_script_owner",
+        "fable2_ui_push_script_widget_number",
+        "fable2_ui_push_script_widget_pointer",
+        "fable2_ui_script_timer_ratio",
+        "fable2_ui_widget_script_registration",
+        "fable2_ui_initialize_allocated_script_state",
+        "fable2_ui_measure_pool_string"
+      ]
+    },
+    {
+      "name": "Script widget ownership",
+      "detail": "Find owner labels and release script and widget state during teardown.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiScriptOwner.inc",
+      "rust_symbols": [
+        "fable2_ui_clear_widget_owner_name",
+        "fable2_ui_owner_label_range",
+        "fable2_ui_owner_label_row",
+        "fable2_ui_reset_owner_script",
+        "fable2_ui_widget_collection"
+      ]
+    },
+    {
+      "name": "UI curve evaluation",
+      "detail": "Evaluate animation curves and solve their cubic control points.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiCurve.inc",
+      "rust_symbols": [
+        "fable2_ui_prepare_curve_polynomial",
+        "fable2_ui_reduce_cubic",
+        "fable2_ui_shift_curve_root",
+        "fable2_ui_store_curve_root"
+      ]
+    },
+    {
+      "name": "Script widget callbacks",
+      "detail": "Publish typed widget arguments, read dimensions and positions, and deliver script messages.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiScriptWidget.inc",
+      "rust_symbols": [
+        "fable2_ui_clear_script_to_frame",
+        "fable2_ui_script_integer",
+        "fable2_ui_script_collector",
+        "fable2_ui_push_typed_script_value",
+        "fable2_ui_push_script_widget_number",
+        "fable2_ui_script_widget_size",
+        "fable2_ui_push_script_widget_nil",
+        "fable2_ui_widget_argument_call",
+        "fable2_ui_script_message_value",
+        "fable2_ui_script_message_payload",
+        "fable2_ui_pop_script_message"
+      ]
+    },
+    {
+      "name": "Gameface widget rebuild",
+      "detail": "Clone widget nodes, reconnect their root and duplicate binding data.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiWidgetRebuild.inc",
+      "rust_symbols": [
+        "fable2_ui_clear_widget_owner_name",
+        "fable2_ui_owner_label_range",
+        "fable2_ui_owner_label_row",
+        "fable2_ui_reset_owner_script",
+        "fable2_ui_copy_widget_words",
+        "fable2_ui_init_widget_blob_group",
+        "fable2_ui_init_widget_record_group",
+        "fable2_ui_reconnect_widget_blob_groups",
+        "fable2_ui_reconnect_widget_record_groups",
+        "fable2_ui_store_widget_scratch",
+        "fable2_ui_widget_blob_step",
+        "fable2_ui_widget_record_range",
+        "fable2_ui_widget_collection",
+        "fable2_ui_measure_widget_clone",
+        "fable2_ui_init_widget_clone",
+        "fable2_ui_chain_widget_allocation",
+        "fable2_ui_remap_widget_nodes",
+        "fable2_ui_attach_widget_clone_root",
+        "fable2_ui_clone_widget_bindings"
+      ]
+    },
+    {
+      "name": "Gameface widget transitions",
+      "detail": "Look up widgets, apply visibility and transitions, and dispatch named commands.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiWidgetData.inc",
+      "rust_symbols": [
+        "fable2_ui_widget_forwarding_member",
+        "fable2_ui_clear_widget_display_name",
+        "fable2_ui_initialize_widget_asset_array_bits",
+        "fable2_ui_push_widget_display_asset",
+        "fable2_ui_store_widget_binding_match",
+        "fable2_ui_store_widget_display_resource",
+        "fable2_ui_widget_binding_batch_count",
+        "fable2_ui_widget_binding_batch_root",
+        "fable2_ui_widget_binding_key",
+        "fable2_ui_widget_binding_range",
+        "fable2_ui_widget_bindings_stopped",
+        "fable2_ui_attach_widget_owner",
+        "fable2_ui_clear_widget_owner_handlers",
+        "fable2_ui_finish_widget_owner",
+        "fable2_ui_store_widget_path_result",
+        "fable2_ui_widget_owned_resource",
+        "fable2_ui_widget_owner_asset",
+        "fable2_ui_widget_owner_manager",
+        "fable2_ui_widget_removal_notice",
+        "fable2_ui_widget_virtual_method",
+        "fable2_ui_widget_bounds_corners",
+        "fable2_ui_widget_copy_point",
+        "fable2_ui_widget_include_point",
+        "fable2_ui_widget_transform_corner",
+        "fable2_ui_initialize_widget_asset_array",
+        "fable2_ui_widget_asset_path",
+        "fable2_ui_find_widget_record",
+        "fable2_ui_widget_transition_group",
+        "fable2_ui_widget_visibility",
+        "fable2_ui_widget_transition_name",
+        "fable2_ui_mark_transition_cached",
+        "fable2_ui_store_transition_hash",
+        "fable2_ui_store_widget_transition_kind"
+      ]
+    },
+    {
+      "name": "Gameface widget nodes",
+      "detail": "Build and bind widget nodes, append rows, copy widget data, and set selections.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiWidgetNodes.inc",
+      "rust_symbols": [
+        "fable2_ui_create_widget_node",
+        "fable2_ui_widget_previous_node",
+        "fable2_ui_publish_widget_node",
+        "fable2_ui_node_binding",
+        "fable2_ui_begin_node_binding",
+        "fable2_ui_restore_node_binding",
+        "fable2_ui_reserve_widget_row",
+        "fable2_ui_finish_widget_row",
+        "fable2_ui_widget_blob_size",
+        "fable2_ui_widget_blob_header",
+        "fable2_ui_rebase_widget_blob",
+        "fable2_ui_assign_widget_selection"
+      ]
+    },
+    {
+      "name": "Indexed Gameface data",
+      "detail": "Initialize, grow, dispatch, and release indexed UI groups, layouts, and string lists.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiIndexedData.inc",
+      "rust_symbols": [
+        "fable2_ui_release_widget_allocation",
+        "fable2_ui_append_control_row",
+        "fable2_ui_set_indexed_remove_flag",
+        "fable2_ui_seek_indexed_key",
+        "fable2_ui_seek_indexed_pair",
+        "fable2_ui_erase_indexed_slot",
+        "fable2_ui_decrement_indexed_length",
+        "fable2_ui_clear_indexed_remove_flag",
+        "fable2_ui_indexed_group_scale",
+        "fable2_ui_setup_indexed_group",
+        "fable2_ui_name_indexed_group",
+        "fable2_ui_link_indexed_group",
+        "fable2_ui_indexed_data_counts",
+        "fable2_ui_append_indexed_pair",
+        "fable2_ui_append_indexed_pointer",
+        "fable2_ui_initialize_indexed_data",
+        "fable2_ui_default_indexed_region_scale",
+        "fable2_ui_indexed_region_initializers",
+        "fable2_ui_indexed_data_span",
+        "fable2_ui_release_indexed_data",
+        "fable2_ui_clear_indexed_data",
+        "fable2_ui_indexed_string_slot",
+        "fable2_ui_clear_indexed_string",
+        "fable2_ui_clear_embedded_strings",
+        "fable2_ui_find_indexed_node"
+      ]
+    },
+    {
+      "name": "Gameface pool snapshot",
+      "detail": "Collect allocation totals and sizes for the binary report.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiPoolSnapshot.inc",
+      "rust_symbols": [
+        "fable2_ui_snapshot_start_rows",
+        "fable2_ui_snapshot_size_class",
+        "fable2_ui_finish_snapshot_row",
+        "fable2_ui_finish_snapshot",
+        "fable2_ui_snapshot_mode",
+        "fable2_ui_capture_size_class"
+      ]
+    },
+    {
+      "name": "Gameface pool report",
+      "detail": "Write a text report with pooled allocation counts and memory use.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiPoolReport.inc",
+      "rust_symbols": [
+        "fable2_ui_external_pool_report",
+        "fable2_ui_extract_external_pool_row",
+        "fable2_ui_detailed_pool_summary",
+        "fable2_ui_detailed_pool_totals",
+        "fable2_ui_detailed_pool_row_bytes",
+        "fable2_ui_detailed_pool_row",
+        "fable2_ui_diagnostic_peak_line",
+        "fable2_ui_diagnostic_mode",
+        "fable2_ui_default_diagnostic_pool",
+        "fable2_ui_diagnostic_sink",
+        "fable2_ui_diagnostic_footprint",
+        "fable2_ui_default_diagnostic_counters",
+        "fable2_ui_change_pool_accounting",
+        "fable2_ui_diagnostic_counters"
+      ]
+    },
+    {
+      "name": "Gameface pool statistics",
+      "detail": "Merge pooled allocation counters and select peak entries.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiPoolStatistics.inc",
+      "rust_symbols": [
+        "fable2_ui_merge_pool_counters",
+        "fable2_ui_select_pool_peaks"
+      ]
+    },
+    {
+      "name": "Indexed Gameface commands",
+      "detail": "Resolve command aliases, dispatch tagged events, and copy command records.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiIndexedCommands.inc",
+      "rust_symbols": [
+        "fable2_ui_command_method",
+        "fable2_ui_command_arguments",
+        "fable2_ui_command_warning_method",
+        "fable2_ui_indexed_command_type",
+        "fable2_ui_set_indexed_command_value",
+        "fable2_ui_mark_indexed_command",
+        "fable2_ui_copy_command_alias",
+        "fable2_ui_indexed_command_name",
+        "fable2_ui_indexed_command_flags",
+        "fable2_ui_indexed_command_rename",
+        "fable2_ui_indexed_command_alias",
+        "fable2_ui_command_route",
+        "fable2_ui_copy_indexed_command"
+      ]
+    },
+    {
+      "name": "Indexed UI owner teardown",
+      "detail": "Release child objects and their buffers and reset owner fields.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiIndexedOwnerCleanup.inc",
+      "rust_symbols": [
+        "fable2_ui_destroy_indexed_owner"
+      ]
+    },
+    {
+      "name": "Gameface path extraction",
+      "detail": "Extract file names and extensions from pooled strings.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiPaths.inc",
+      "rust_symbols": [
+        "fable2_ui_path_separator",
+        "fable2_ui_slice_extension"
+      ]
+    },
+    {
+      "name": "Indexed UI owner and listener notifications",
+      "detail": "Release embedded region storage, add or remove indexed entries, and dispatch listener callbacks.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiIndexedOwner.inc",
+      "rust_symbols": [
+        "fable2_ui_release_indexed_regions",
+        "fable2_ui_add_indexed_entry",
+        "fable2_ui_remove_indexed_entry"
+      ]
+    },
+    {
+      "name": "Name lookup",
+      "detail": "Two hash entry points and one table lookup or insertion entry point.",
+      "entries": [
+        "FNV1Hash_821F3C28",
+        "FNV1Hash_CaseInsensitive_82448030",
+        "GetOrCreateByNameHash_8236E1B0"
+      ],
+      "rust_symbols": [
+        "fable2_name_hash",
+        "fable2_name_hash_folded",
+        "fable2_name_lookup"
+      ]
+    },
+    {
+      "name": "PowerPC register saves and restores",
+      "detail": "General-purpose and floating-point register spills starting at slots 27 through 31.",
+      "entries": [
+        "__savegprlr_27",
+        "__savegprlr_28",
+        "__savegprlr_29",
+        "__savegprlr_30",
+        "__savegprlr_31",
+        "__restgprlr_27",
+        "__restgprlr_28",
+        "__restgprlr_29",
+        "__restgprlr_30",
+        "__restgprlr_31",
+        "__savefpr_27",
+        "__savefpr_28",
+        "__savefpr_29",
+        "__savefpr_30",
+        "__savefpr_31",
+        "__restfpr_27",
+        "__restfpr_28",
+        "__restfpr_29",
+        "__restfpr_30",
+        "__restfpr_31"
+      ],
+      "rust_symbols": [
+        "fable2_guest_save_gpr",
+        "fable2_guest_restore_gpr",
+        "fable2_guest_save_fpr",
+        "fable2_guest_restore_fpr"
+      ]
+    },
+    {
+      "name": "Gameface and text-widget properties",
+      "detail": "UI property access, flags, counters, record initialization, and indexing.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiEntries.inc",
+      "rust_symbols": [
+        "fable2_ui_read_property",
+        "fable2_ui_write_property",
+        "fable2_ui_update_flags",
+        "fable2_ui_change_counter",
+        "fable2_ui_init_properties",
+        "fable2_ui_indexed_offset"
+      ]
+    },
+    {
+      "name": "Gameface and text-widget records",
+      "detail": "Widget lists, tree rotations, text comparisons, layout records, and descriptor release.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiRecords.inc",
+      "rust_symbols": [
+        "fable2_ui_append_link",
+        "fable2_ui_unlink_node",
+        "fable2_ui_rotate_tree",
+        "fable2_ui_compare_records",
+        "fable2_ui_store_vector",
+        "fable2_ui_copy_vector",
+        "fable2_ui_release_descriptor"
+      ]
+    },
+    {
+      "name": "Widget lifetime and text rendering",
+      "detail": "Widget and handle ownership, tree reset, script math and result records, and glyph interpolation.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiFlow.inc",
+      "rust_symbols": [
+        "fable2_ui_normalize_script_sort_stack",
+        "fable2_ui_sort_script_table",
+        "fable2_ui_register_script_package_loaders",
+        "fable2_ui_create_script_descriptor",
+        "fable2_ui_find_script_descriptor_link",
+        "fable2_ui_insert_script_descriptor",
+        "fable2_ui_recolor_script_descriptor",
+        "fable2_ui_script_descriptor_size",
+        "fable2_ui_visit_script_table",
+        "fable2_ui_shift_script_table_entries",
+        "fable2_ui_normalize_script_first_argument",
+        "fable2_ui_script_package_guard_value",
+        "fable2_ui_script_package_path_entry",
+        "fable2_ui_set_script_package_stack_tag",
+        "fable2_ui_copy_script_stack_value",
+        "fable2_ui_script_library_lookup",
+        "fable2_ui_script_line_event",
+        "fable2_ui_script_module_symbol_start",
+        "fable2_ui_update_script_hook_pc",
+        "fable2_ui_append_script_date_dst",
+        "fable2_ui_compare_script_date_text",
+        "fable2_ui_copy_script_file_stack_top",
+        "fable2_ui_mark_script_finalizer",
+        "fable2_ui_queue_script_finalizer",
+        "fable2_ui_register_script_file_functions",
+        "fable2_ui_script_date_field",
+        "fable2_ui_script_date_name",
+        "fable2_ui_script_finalizer_candidate",
+        "fable2_ui_script_finalizer_list",
+        "fable2_ui_set_script_date_table_top",
+        "fable2_ui_script_file_status_bits",
+        "fable2_ui_script_time_integer",
+        "fable2_ui_prepare_script_file_iterator_close",
+        "fable2_ui_mark_script_gc_object",
+        "fable2_ui_queue_script_gc_object",
+        "fable2_ui_mark_script_gc_userdata",
+        "fable2_ui_script_gc_upvalue",
+        "fable2_ui_mark_script_gc_closed_upvalue",
+        "fable2_ui_script_file_read_format",
+        "fable2_ui_script_file_format_prefix",
+        "fable2_ui_mark_script_file_read_missing",
+        "fable2_ui_script_file_line",
+        "fable2_ui_script_file_chunk",
+        "fable2_ui_prepare_script_ternary_call",
+        "fable2_ui_script_ternary_growth",
+        "fable2_ui_push_script_ternary_arguments",
+        "fable2_ui_collect_script_ternary_result",
+        "fable2_ui_script_file_number",
+        "fable2_ui_write_script_file",
+        "fable2_ui_script_file_slot",
+        "fable2_ui_script_file_tag",
+        "fable2_ui_script_file_option",
+        "fable2_ui_script_file_dispatch",
+        "fable2_ui_reset_script_root_lists",
+        "fable2_ui_script_root_mark",
+        "fable2_ui_script_root_value",
+        "fable2_ui_finish_script_root_marking",
+        "fable2_ui_script_release_plan",
+        "fable2_ui_script_release_string",
+        "fable2_ui_script_release_table_buffer",
+        "fable2_ui_script_release_closure",
+        "fable2_ui_script_release_upvalue",
+        "fable2_ui_default_script_file_name",
+        "fable2_ui_clear_weak_script_tables",
+        "fable2_ui_script_file_argument",
+        "fable2_ui_store_script_handle",
+        "fable2_ui_script_sweep_start",
+        "fable2_ui_script_sweep_children",
+        "fable2_ui_script_sweep_mark",
+        "fable2_ui_script_sweep_unlink",
+        "fable2_ui_prepare_script_proxy_stack",
+        "fable2_ui_script_proxy_mode",
+        "fable2_ui_prepare_script_proxy_registration",
+        "fable2_ui_script_handle_description",
+        "fable2_ui_script_coroutine_slots",
+        "fable2_ui_script_coroutine_eligibility",
+        "fable2_ui_script_coroutine_dispatch_outcome",
+        "fable2_ui_script_coroutine_result_flag",
+        "fable2_ui_begin_script_node_dispatch",
+        "fable2_ui_link_script_node",
+        "fable2_ui_script_node_table_size",
+        "fable2_ui_script_node_closure_size",
+        "fable2_ui_script_node_thread_size",
+        "fable2_ui_script_node_prototype_size",
+        "fable2_ui_script_coroutine_resume_arguments",
+        "fable2_ui_script_coroutine_resume",
+        "fable2_ui_script_coroutine_status_input",
+        "fable2_ui_script_coroutine_status",
+        "fable2_ui_register_script_service",
+        "fable2_ui_push_script_service_pair",
+        "fable2_ui_begin_script_coroutine",
+        "fable2_ui_finish_script_coroutine",
+        "fable2_ui_script_coroutine_wrapper",
+        "fable2_ui_script_resume_range",
+        "fable2_ui_rebase_script_resume",
+        "fable2_ui_unlink_script_finalizer",
+        "fable2_ui_script_finalizer_method",
+        "fable2_ui_prepare_script_finalizer",
+        "fable2_ui_restore_script_finalizer",
+        "fable2_ui_script_threshold_arguments",
+        "fable2_ui_assign_script_module",
+        "fable2_ui_script_pending_finalizers",
+        "fable2_ui_script_node_step",
+        "fable2_ui_script_cache_dispatch",
+        "fable2_ui_script_store_dispatch",
+        "fable2_ui_script_index_result",
+        "fable2_ui_script_varargs_cursor",
+        "fable2_ui_handle_scope_argument",
+        "fable2_ui_handle_scope_address",
+        "fable2_ui_handle_scope_push",
+        "fable2_ui_handle_scope_environment",
+        "fable2_ui_handle_scope_name",
+        "fable2_ui_script_service_result",
+        "fable2_ui_service_error_slot",
+        "fable2_ui_service_error_collection",
+        "fable2_ui_script_handle_iteration",
+        "fable2_ui_script_handle_type",
+        "fable2_ui_read_script_handle",
+        "fable2_ui_close_script_handle",
+        "fable2_ui_script_handle_callback",
+        "fable2_ui_script_handle_input",
+        "fable2_ui_script_handle_slot",
+        "fable2_ui_script_registration",
+        "fable2_ui_script_exit_argument",
+        "fable2_ui_script_service_name",
+        "fable2_ui_clear_script_service",
+        "fable2_ui_widget_control_storage",
+        "fable2_ui_widget_control_modified",
+        "fable2_ui_visit_control_children",
+        "fable2_ui_handle_batch",
+        "fable2_ui_sum_widget_callbacks",
+        "fable2_ui_widget_child_span",
+        "fable2_ui_dispatch_widget_children",
+        "fable2_ui_widget_transform",
+        "fable2_ui_prepare_ring_record",
+        "fable2_ui_copy_ring_record",
+        "fable2_ui_destroy_widget",
+        "fable2_ui_append_script_word",
+        "fable2_ui_append_script_float",
+        "fable2_ui_append_script_absolute",
+        "fable2_ui_append_script_square_root",
+        "fable2_ui_append_script_scaled",
+        "fable2_ui_append_script_fraction",
+        "fable2_ui_append_script_mantissa",
+        "fable2_ui_script_bound",
+        "fable2_ui_script_random_sample",
+        "fable2_ui_scale_script_random",
+        "fable2_ui_append_script_random",
+        "fable2_ui_seed_script_random",
+        "fable2_ui_register_script_math",
+        "fable2_ui_append_script_math_constant",
+        "fable2_ui_append_script_clock",
+        "fable2_ui_initialize_handle",
+        "fable2_ui_handle_virtual",
+        "fable2_ui_handle_store",
+        "fable2_ui_handle_callback",
+        "fable2_ui_handle_read",
+        "fable2_ui_destroy_handle",
+        "fable2_ui_initialize_owned_handle",
+        "fable2_ui_reset_tree",
+        "fable2_ui_glyph_interpolate",
+        "fable2_rust_emit_glyph_quad",
+        "fable2_ui_widget_callback",
+        "fable2_rust_dispatch_text_item",
+        "fable2_ui_advance_ranges",
+        "fable2_ui_text_frame_step",
+        "fable2_rust_render_text_frame",
+        "fable2_ui_bind_method_record"
+      ]
+    },
+    {
+      "name": "Front menu input queue",
+      "detail": "Controller press and release records, queue insertion, and frame dispatch.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiMenu.inc",
+      "rust_symbols": [
+        "fable2_menu_button",
+        "fable2_menu_enqueue_node",
+        "fable2_menu_find_held_input",
+        "fable2_rust_queue_menu_event",
+        "fable2_rust_dispatch_menu_press",
+        "fable2_rust_poll_menu_events"
+      ]
+    },
+    {
+      "name": "UI scripting lookups",
+      "detail": "Script stack indices, closure and local-variable metadata, and numeric records.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiLookup.inc",
+      "rust_symbols": [
+        "fable2_ui_script_stack_slot",
+        "fable2_ui_script_upvalue",
+        "fable2_ui_script_local_name",
+        "fable2_ui_numeric_bucket"
+      ]
+    },
+    {
+      "name": "Ordered UI containers",
+      "detail": "Iterator movement, range counting and erasure, keyed insertion, and red-black balancing for text nodes.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTree.inc",
+      "rust_symbols": [
+        "fable2_ui_move_iterator",
+        "fable2_ui_tree_extent",
+        "fable2_ui_cursor_range",
+        "fable2_ui_erase_key_bounds",
+        "fable2_ui_find_insert_position",
+        "fable2_ui_initialize_text_tree_node",
+        "fable2_ui_link_text_tree_node",
+        "fable2_ui_blacken_text_tree_root"
+      ]
+    },
+    {
+      "name": "Gameface memory pool",
+      "detail": "Initialize, register, and release Gameface memory pools. Manage size classes, free lists, external allocations, and buffer growth. Copy pooled UI strings, remove prefixes, and append text while preserving the existing contents.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiPool.inc",
+      "rust_symbols": [
+        "fable2_ui_lower_pool_string",
+        "fable2_ui_pool_named_buffer_release",
+        "fable2_ui_pool_widget_vtable",
+        "fable2_ui_reset_released_pool_buffer",
+        "fable2_ui_prepare_pool_widget_base",
+        "fable2_ui_pool_widget_storage",
+        "fable2_ui_pool_widget_release_links",
+        "fable2_ui_pool_widget_from_member",
+        "fable2_ui_pool_resize_diagnostic",
+        "fable2_ui_child_pool_string",
+        "fable2_ui_pool_last_separator",
+        "fable2_ui_pool_string_release_size",
+        "fable2_ui_pool_init_flag",
+        "fable2_ui_count_allocation",
+        "fable2_ui_count_release",
+        "fable2_ui_pool_class_for_size",
+        "fable2_ui_pool_class_for_address",
+        "fable2_ui_take_pool_slot",
+        "fable2_ui_return_pool_slot",
+        "fable2_ui_append_external_allocation",
+        "fable2_ui_find_external_allocation",
+        "fable2_ui_remove_external_allocation",
+        "fable2_ui_clear_pool_string",
+        "fable2_ui_pool_string_capacity",
+        "fable2_ui_measure_pool_string",
+        "fable2_ui_set_pool_string_buffer",
+        "fable2_ui_pool_buffer_growth",
+        "fable2_ui_set_pool_buffer"
+      ]
+    },
+    {
+      "name": "Gameface indexed UI values",
+      "detail": "Initialize indexed views and tables, reclaim nested collections, and release their pooled storage. Walk variable-length records, grow their buffers, and read or update nested scalar values and labels.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiIndexedValues.inc",
+      "rust_symbols": [
+        "fable2_ui_append_indexed_widget_attribute",
+        "fable2_ui_append_indexed_widget_flag",
+        "fable2_ui_append_indexed_widget_fragment",
+        "fable2_ui_append_indexed_widget_name",
+        "fable2_ui_begin_indexed_widget_row_release",
+        "fable2_ui_bind_indexed_widget_record",
+        "fable2_ui_compare_indexed_widget_name",
+        "fable2_ui_decode_indexed_widget_attribute",
+        "fable2_ui_decrement_indexed_widget_references",
+        "fable2_ui_finish_indexed_widget_row_release",
+        "fable2_ui_index_widget_record",
+        "fable2_ui_indexed_widget_record_kind",
+        "fable2_ui_indexed_widget_reference_span",
+        "fable2_ui_indexed_widget_removal_range",
+        "fable2_ui_initialize_indexed_widget_group_labels",
+        "fable2_ui_initialize_indexed_widget_matrix",
+        "fable2_ui_initialize_indexed_widget_view",
+        "fable2_ui_insert_indexed_widget_clone",
+        "fable2_ui_prepare_indexed_widget_clone",
+        "fable2_ui_relink_indexed_widget_clone",
+        "fable2_ui_remap_indexed_widget_record",
+        "fable2_ui_track_indexed_widget_clones",
+        "fable2_ui_initialize_widget_table",
+        "fable2_ui_initialize_widget_table_values",
+        "fable2_ui_append_widget_table",
+        "fable2_ui_widget_table_dimensions",
+        "fable2_ui_initialize_widget_table_reader",
+        "fable2_ui_widget_table_reader_mode",
+        "fable2_ui_set_widget_table_hash",
+        "fable2_ui_store_widget_column_field",
+        "fable2_ui_apply_widget_column_types",
+        "fable2_ui_widget_table_cell_read",
+        "fable2_ui_widget_table_slot",
+        "fable2_ui_store_widget_table_label",
+        "fable2_ui_indexed_search_column",
+        "fable2_ui_find_indexed_number",
+        "fable2_ui_find_indexed_label",
+        "fable2_ui_find_indexed_hash",
+        "fable2_ui_prepare_named_index",
+        "fable2_ui_indexed_record",
+        "fable2_ui_indexed_cell",
+        "fable2_ui_indexed_value",
+        "fable2_ui_indexed_label",
+        "fable2_ui_set_indexed_scalar",
+        "fable2_ui_finish_indexed_collection_owner",
+        "fable2_ui_init_indexed_collection_owner_header",
+        "fable2_ui_init_indexed_owner_buffer",
+        "fable2_ui_init_indexed_owner_member",
+        "fable2_ui_init_indexed_owner_members",
+        "fable2_ui_init_indexed_owner_primary_section",
+        "fable2_ui_start_indexed_collection_owner"
+      ]
+    },
+    {
+      "name": "Gameface control state",
+      "detail": "Read, adjust, and validate numeric selections. Restore defaults, preserve packed flags, decode packed control bindings, apply binding presets, and update keyframes.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiControlState.inc",
+      "rust_symbols": [
+        "fable2_ui_record_lookup_key",
+        "fable2_ui_copy_record_lookup",
+        "fable2_ui_record_search_root",
+        "fable2_ui_find_record_tree",
+        "fable2_ui_rebuild_record_index",
+        "fable2_ui_filter_control_record",
+        "fable2_ui_step_control",
+        "fable2_ui_control_flag",
+        "fable2_ui_set_control_value",
+        "fable2_ui_start_control_action",
+        "fable2_ui_control_code"
+      ]
+    },
+    {
+      "name": "Gameface pooled object ownership",
+      "detail": "Release and growth of pooled arrays, linked record cleanup, buffer banks, and temporary labels.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiOwnership.inc",
+      "rust_symbols": [
+        "fable2_ui_widget_table_range",
+        "fable2_ui_begin_widget_table_release",
+        "fable2_ui_widget_table_columns",
+        "fable2_ui_widget_table_cell",
+        "fable2_ui_begin_widget_table_owner_release",
+        "fable2_ui_finish_widget_table_owner_release",
+        "fable2_ui_pool_array_header",
+        "fable2_ui_reset_ui_buffer",
+        "fable2_ui_begin_ui_buffer_release",
+        "fable2_ui_finish_ui_buffer_release",
+        "fable2_ui_composite_allocation",
+        "fable2_ui_release_pool_chain",
+        "fable2_ui_release_pool_bank",
+        "fable2_ui_pool_string_data",
+        "fable2_ui_init_pool_string",
+        "fable2_ui_set_pool_buffer_length"
+      ]
+    },
+    {
+      "name": "Text-widget methods",
+      "detail": "Method records for numeric and position updates, reference payloads, and event completion.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiMethods.inc",
+      "rust_symbols": [
+        "fable2_ui_write_widget_method_descriptor",
+        "fable2_ui_write_widget_method_arguments",
+        "fable2_ui_write_widget_number",
+        "fable2_ui_write_widget_position",
+        "fable2_ui_widget_method_enabled",
+        "fable2_ui_begin_widget_queue",
+        "fable2_ui_wait_widget_queue",
+        "fable2_ui_transfer_widget_argument",
+        "fable2_ui_widget_completion"
+      ]
+    },
+    {
+      "name": "Gameface script values",
+      "detail": "Stack mutation, value comparisons and conversion, metadata lookup, and collector bookkeeping on assignment.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiScriptValues.inc",
+      "rust_symbols": [
+        "fable2_ui_begin_script_teardown",
+        "fable2_ui_clear_script_buffer",
+        "fable2_ui_inherit_script_coroutine",
+        "fable2_ui_install_script_frames",
+        "fable2_ui_install_script_stack",
+        "fable2_ui_link_script_coroutine",
+        "fable2_ui_mark_script_init_name",
+        "fable2_ui_push_script_callback_reference",
+        "fable2_ui_script_buffer_release",
+        "fable2_ui_set_script_initial_limit",
+        "fable2_ui_subtract_script_allocation",
+        "fable2_ui_plan_script_stack_resize",
+        "fable2_ui_relocate_script_stack",
+        "fable2_ui_replace_script_stack_allocation",
+        "fable2_ui_scale_widget_matrix_by",
+        "fable2_ui_seed_widget_child_bounds",
+        "fable2_ui_widget_child_bounds",
+        "fable2_ui_widget_member_flag_key",
+        "fable2_ui_widget_member_type",
+        "fable2_ui_copy_widget_path_tail",
+        "fable2_ui_scale_widget_matrix",
+        "fable2_ui_store_widget_name_hash",
+        "fable2_ui_widget_path_lookup_key",
+        "fable2_ui_push_widget_status_number",
+        "fable2_ui_widget_class_name",
+        "fable2_ui_widget_registration",
+        "fable2_ui_reset_widget_load_stack",
+        "fable2_ui_widget_action_key",
+        "fable2_ui_widget_action_scaled_value",
+        "fable2_ui_pop_script_message",
+        "fable2_ui_push_script_widget_nil",
+        "fable2_ui_push_script_widget_number",
+        "fable2_ui_push_typed_script_value",
+        "fable2_ui_script_message_payload",
+        "fable2_ui_script_message_value",
+        "fable2_ui_script_widget_size",
+        "fable2_ui_widget_argument_call",
+        "fable2_ui_widget_script_property",
+        "fable2_ui_widget_parent_check",
+        "fable2_ui_widget_parent_kind",
+        "fable2_ui_widget_assignment_depth",
+        "fable2_ui_widget_callback_probe",
+        "fable2_ui_widget_write_callback_record",
+        "fable2_ui_widget_write_callback_options",
+        "fable2_ui_widget_callback_shift",
+        "fable2_ui_widget_push_callback_status",
+        "fable2_ui_widget_raw_filter",
+        "fable2_ui_widget_raw_integer",
+        "fable2_ui_widget_raw_booleans",
+        "fable2_ui_widget_event_flags",
+        "fable2_ui_push_widget_event_value",
+        "fable2_ui_widget_event_call",
+        "fable2_ui_widget_field_registration",
+        "fable2_ui_widget_method_registration",
+        "fable2_ui_widget_field_pair",
+        "fable2_ui_widget_argument_name",
+        "fable2_ui_widget_argument_slot",
+        "fable2_ui_widget_optional_arguments",
+        "fable2_ui_match_widget_descriptor",
+        "fable2_ui_host_value_kind",
+        "fable2_ui_script_bridge_value_kind",
+        "fable2_ui_push_host_value",
+        "fable2_ui_host_pool_string",
+        "fable2_ui_script_string_payload",
+        "fable2_ui_export_script_value",
+        "fable2_ui_export_script_boolean",
+        "fable2_ui_script_lookup_checkpoint",
+        "fable2_ui_script_lookup_argument",
+        "fable2_ui_script_lookup_store_value",
+        "fable2_ui_script_lookup_step",
+        "fable2_ui_script_hash_target",
+        "fable2_ui_store_script_hash",
+        "fable2_ui_script_hash_growth",
+        "fable2_ui_init_script_hash_slot",
+        "fable2_ui_provision_script_table",
+        "fable2_ui_duplicate_script_table",
+        "fable2_ui_push_nil_tag",
+        "fable2_ui_copy_script_value",
+        "fable2_ui_script_insert_slot",
+        "fable2_ui_script_remove_slot",
+        "fable2_ui_script_reserve_slots",
+        "fable2_ui_script_value_equivalence",
+        "fable2_ui_script_integer",
+        "fable2_ui_script_push_environment",
+        "fable2_ui_script_push_metatable",
+        "fable2_ui_script_assignment_barrier",
+        "fable2_ui_round_parsed_script_number",
+        "fable2_ui_script_number_suffix_class"
+      ]
+    },
+    {
+      "name": "Gameface script tables",
+      "detail": "Hash buckets, collision chains, array boundaries, metatables, and text arguments.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiScriptTables.inc",
+      "rust_symbols": [
+        "fable2_ui_script_active_call_frame",
+        "fable2_ui_script_advance_call_frame",
+        "fable2_ui_script_append_nil_values",
+        "fable2_ui_script_arithmetic",
+        "fable2_ui_script_arithmetic_remainder",
+        "fable2_ui_script_close_upvalue",
+        "fable2_ui_script_create_root_upvalue",
+        "fable2_ui_script_initialize_prototype",
+        "fable2_ui_script_insert_call_method",
+        "fable2_ui_script_move_fixed_arguments",
+        "fable2_ui_script_pop_open_upvalue",
+        "fable2_ui_script_prepare_panic_stack",
+        "fable2_ui_script_prototype_array",
+        "fable2_ui_script_push_tail_table",
+        "fable2_ui_script_shift_call_arguments",
+        "fable2_ui_script_unlink_open_upvalue",
+        "fable2_ui_find_script_option",
+        "fable2_ui_script_debug_event",
+        "fable2_ui_script_gc_account_sweep",
+        "fable2_ui_script_gc_clear_stack_tail",
+        "fable2_ui_script_gc_clear_white",
+        "fable2_ui_script_gc_link_weak_table",
+        "fable2_ui_script_gc_next_bucket",
+        "fable2_ui_script_gc_queue_finalizer",
+        "fable2_ui_script_gc_read_mark",
+        "fable2_ui_script_gc_recolor_finalizer",
+        "fable2_ui_script_gc_start_sweep",
+        "fable2_ui_script_gc_thread_extent",
+        "fable2_ui_script_gc_transfer_gray_list",
+        "fable2_ui_script_initialize_intern_string",
+        "fable2_ui_script_link_intern_string",
+        "fable2_ui_script_publish_intern_table",
+        "fable2_ui_script_rebucket_strings",
+        "fable2_ui_script_relocate_call_frames",
+        "fable2_ui_script_restore_debug_event_limit",
+        "fable2_ui_script_set_debug_event_limit",
+        "fable2_ui_script_add_receiver_local",
+        "fable2_ui_script_add_table_histogram",
+        "fable2_ui_script_call_instruction",
+        "fable2_ui_script_clear_table_histogram",
+        "fable2_ui_script_count_array_slots",
+        "fable2_ui_script_expression_literal",
+        "fable2_ui_script_finish_call_instruction",
+        "fable2_ui_script_hash_exponent",
+        "fable2_ui_script_hash_power_of_two",
+        "fable2_ui_script_initialize_hash_nodes",
+        "fable2_ui_script_initialize_table",
+        "fable2_ui_script_leave_expression",
+        "fable2_ui_script_mark_vararg_used",
+        "fable2_ui_script_parameter_extent",
+        "fable2_ui_script_parse_binary_operators",
+        "fable2_ui_script_parse_suffixes",
+        "fable2_ui_script_primary_kind",
+        "fable2_ui_script_publish_hash_header",
+        "fable2_ui_script_publish_table_array",
+        "fable2_ui_script_unary_operator",
+        "fable2_ui_script_visit_parser_operands",
+        "fable2_ui_script_visit_parser_parameters",
+        "fable2_ui_script_array_next_result",
+        "fable2_ui_script_library_array_range",
+        "fable2_ui_script_library_select_index",
+        "fable2_ui_script_protected_call_frame",
+        "fable2_ui_script_push_protected_call_status",
+        "fable2_ui_script_set_library_load_buffer",
+        "fable2_ui_script_clear_packed_records",
+        "fable2_ui_script_gc_total",
+        "fable2_ui_script_library_iterator_capture",
+        "fable2_ui_script_packed_record_loop",
+        "fable2_ui_script_set_prototype_source",
+        "fable2_ui_script_set_prototype_value",
+        "fable2_ui_script_update_packed_allocation",
+        "fable2_ui_script_library_number_suffix",
+        "fable2_ui_script_push_library_number",
+        "fable2_ui_script_traceback_frame",
+        "fable2_ui_script_traceback_level",
+        "fable2_ui_script_compare_debug_command",
+        "fable2_ui_script_count_library_arguments",
+        "fable2_ui_script_prepare_debug_call",
+        "fable2_ui_script_prepare_debug_command",
+        "fable2_ui_script_push_library_value",
+        "fable2_ui_script_push_stack_relative",
+        "fable2_ui_script_debug_hook_event",
+        "fable2_ui_script_debug_hook_line",
+        "fable2_ui_script_debug_hook_record",
+        "fable2_ui_script_debug_registry_key",
+        "fable2_ui_script_debug_table_pair",
+        "fable2_ui_script_push_hook_count",
+        "fable2_ui_script_push_thread_reference",
+        "fable2_ui_script_store_hook_settings",
+        "fable2_ui_script_write_hook_mask",
+        "fable2_ui_script_lexer_identifier",
+        "fable2_ui_script_lexer_token",
+        "fable2_ui_script_reset_scanner_buffer",
+        "fable2_ui_script_debug_closure",
+        "fable2_ui_script_debug_frame",
+        "fable2_ui_script_debug_info_field",
+        "fable2_ui_script_get_debug_local",
+        "fable2_ui_script_quoted_character",
+        "fable2_ui_script_quoted_digit",
+        "fable2_ui_script_quoted_slice",
+        "fable2_ui_script_set_debug_local",
+        "fable2_ui_script_library_argument",
+        "fable2_ui_script_pad_library_stack",
+        "fable2_ui_script_push_library_boolean",
+        "fable2_ui_script_push_library_pair",
+        "fable2_ui_script_clear_word_slots",
+        "fable2_ui_script_child_prototype_capacity",
+        "fable2_ui_script_append_child_prototype",
+        "fable2_ui_script_closure_instruction",
+        "fable2_ui_script_store_closure_operand",
+        "fable2_ui_script_closure_capture",
+        "fable2_ui_script_close_compiler_locals",
+        "fable2_ui_script_prototype_resize",
+        "fable2_ui_script_prototype_allocation",
+        "fable2_ui_script_publish_prototype_resize",
+        "fable2_ui_script_restore_compiler_scope",
+        "fable2_ui_script_initialize_table_constructor",
+        "fable2_ui_script_commit_table_constructor",
+        "fable2_ui_script_long_string_token",
+        "fable2_ui_script_long_string_slice",
+        "fable2_ui_script_delimiter_width",
+        "fable2_ui_script_localize_scanner_decimal",
+        "fable2_ui_script_restore_scanner_decimal",
+        "fable2_ui_script_classify_scanner_character",
+        "fable2_ui_script_find_local",
+        "fable2_ui_script_mark_captured_local",
+        "fable2_ui_script_store_local_binding",
+        "fable2_ui_script_store_missing_binding",
+        "fable2_ui_script_store_captured_binding",
+        "fable2_ui_script_find_capture",
+        "fable2_ui_script_clear_capture_slots",
+        "fable2_ui_script_write_capture_key",
+        "fable2_ui_script_capture_barrier",
+        "fable2_ui_script_take_scanner_byte",
+        "fable2_ui_script_advance_scanner_line",
+        "fable2_ui_script_finish_capture",
+        "fable2_ui_script_initialize_chunk",
+        "fable2_ui_script_publish_chunk_buffer",
+        "fable2_ui_script_take_chunk_byte",
+        "fable2_ui_script_bounded_capacity",
+        "fable2_ui_script_allocation_limit",
+        "fable2_ui_script_allocation_bytes",
+        "fable2_ui_script_increment_assignment_count",
+        "fable2_ui_script_encode_assignment",
+        "fable2_ui_script_parser_location_capacity",
+        "fable2_ui_script_clear_location_slots",
+        "fable2_ui_script_write_location_key",
+        "fable2_ui_script_location_barrier",
+        "fable2_ui_script_finish_location_key",
+        "fable2_ui_script_operand_plan",
+        "fable2_ui_script_operand_reservation",
+        "fable2_ui_script_operand_limit",
+        "fable2_ui_script_advance_operands",
+        "fable2_ui_script_set_chunk_kind",
+        "fable2_ui_script_shift_parser_token",
+        "fable2_ui_script_store_parser_token",
+        "fable2_ui_script_exit_parser_scope",
+        "fable2_ui_script_exit_scope_instruction",
+        "fable2_ui_script_finish_scope_exit",
+        "fable2_ui_script_enter_parser_scope",
+        "fable2_ui_script_attach_scope_record",
+        "fable2_ui_script_push_scope_record",
+        "fable2_ui_script_scope_growth",
+        "fable2_ui_script_parser_character",
+        "fable2_ui_script_parser_keyword",
+        "fable2_ui_script_parser_current_name",
+        "fable2_ui_script_parser_source",
+        "fable2_ui_script_parser_limit",
+        "fable2_ui_script_scope_diagnostic_parser",
+        "fable2_ui_script_diagnostic_buffer",
+        "fable2_ui_script_grow_diagnostic_buffer",
+        "fable2_ui_script_push_diagnostic_byte",
+        "fable2_ui_script_expected_header",
+        "fable2_ui_script_check_header",
+        "fable2_ui_script_stream_callback",
+        "fable2_ui_script_accept_refill",
+        "fable2_ui_script_parser_state",
+        "fable2_ui_script_parser_value",
+        "fable2_ui_script_parser_branch_value",
+        "fable2_ui_script_parser_branch_result",
+        "fable2_ui_script_parser_instruction_result",
+        "fable2_ui_script_parser_count",
+        "fable2_ui_script_increment_parser_counts",
+        "fable2_ui_script_increment_parser_depth",
+        "fable2_ui_script_parser_operands",
+        "fable2_ui_script_packed_reservation",
+        "fable2_ui_script_publish_reservation",
+        "fable2_ui_script_reservation_pointer",
+        "fable2_ui_script_parser_precedence",
+        "fable2_ui_script_packed_header",
+        "fable2_ui_script_packed_stream",
+        "fable2_ui_script_stream_available",
+        "fable2_ui_script_stream_rewind",
+        "fable2_ui_script_stream_chunk",
+        "fable2_ui_script_stream_advance",
+        "fable2_ui_script_read_span",
+        "fable2_ui_script_read_order",
+        "fable2_ui_script_reverse_elements",
+        "fable2_ui_script_packed_error",
+        "fable2_ui_script_packed_count",
+        "fable2_ui_script_parser_expected",
+        "fable2_ui_script_parser_log",
+        "fable2_ui_script_prepare_tagged_record",
+        "fable2_ui_script_finish_tagged_record",
+        "fable2_ui_script_parser_location",
+        "fable2_ui_script_set_location_record",
+        "fable2_ui_script_hash_bucket",
+        "fable2_ui_script_array_index",
+        "fable2_ui_script_array_boundary",
+        "fable2_ui_script_find_table_boundary",
+        "fable2_ui_script_take_free_node",
+        "fable2_ui_script_relocate_node",
+        "fable2_ui_script_commit_table_key",
+        "fable2_ui_script_find_metamethod",
+        "fable2_ui_script_mark_missing_method",
+        "fable2_ui_script_assign_metatable",
+        "fable2_ui_script_string_data",
+        "fable2_ui_script_type_name",
+        "fable2_ui_script_store_format_args",
+        "fable2_ui_copy_script_value",
+        "fable2_ui_count_script_entries",
+        "fable2_ui_script_argument_stack"
+      ]
+    },
+    {
+      "name": "Gameface script vectors, rotations, and matrices",
+      "detail": "Vector and Euler angle operations, matrix construction, affine inversion, axis scaling, transposition, and script bindings.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiVectors.inc",
+      "rust_symbols": [
+        "fable2_ui_matrix_constructors",
+        "fable2_ui_matrix_registry_entry",
+        "fable2_ui_matrix_registration_arguments",
+        "fable2_ui_matrix_edit_arguments",
+        "fable2_ui_matrix_prepare_rotation",
+        "fable2_ui_matrix_compose",
+        "fable2_ui_math_compare",
+        "fable2_ui_vector_metric",
+        "fable2_ui_vector_normalize",
+        "fable2_ui_vector_transform",
+        "fable2_ui_vector_copy",
+        "fable2_ui_vector_component",
+        "fable2_ui_vector_change",
+        "fable2_ui_vector_cross",
+        "fable2_ui_vector_format_args",
+        "fable2_ui_vector_stack_self",
+        "fable2_ui_vector_push_scalar"
+      ]
+    },
+    {
+      "name": "Gameface userdata and colors",
+      "detail": "Typed userdata allocation, metatables, collector linkage, and four-component script colors.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiUserdata.inc",
+      "rust_symbols": [
+        "fable2_ui_userdata_type",
+        "fable2_ui_userdata_request",
+        "fable2_ui_userdata_commit",
+        "fable2_ui_userdata_accept",
+        "fable2_ui_color_compare",
+        "fable2_ui_color_components",
+        "fable2_ui_color_channel",
+        "fable2_ui_color_copy"
+      ]
+    },
+    {
+      "name": "Gameface userdata properties",
+      "detail": "Vector, color, rotation, and matrix field access, metatable fallback, and tuple construction.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiFields.inc",
+      "rust_symbols": [
+        "fable2_ui_field_slot",
+        "fable2_ui_named_field",
+        "fable2_ui_matrix_field",
+        "fable2_ui_read_field",
+        "fable2_ui_push_field_key",
+        "fable2_ui_field_fill"
+      ]
+    },
+    {
+      "name": "Gameface Lua string library",
+      "detail": "String length, slicing, reversal, case conversion, repetition, byte conversion, and fragment buffering.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiStringLibrary.inc",
+      "rust_symbols": [
+        "fable2_ui_string_length_result",
+        "fable2_ui_string_range",
+        "fable2_ui_string_byte_results",
+        "fable2_ui_string_buffer_write",
+        "fable2_ui_string_push_run",
+        "fable2_ui_string_merge_top",
+        "fable2_ui_string_combine_runs"
+      ]
+    },
+    {
+      "name": "Gameface Lua pattern helpers",
+      "detail": "Pattern atom boundaries, character classes, bracket sets, greedy scanning, and captures.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiPatterns.inc",
+      "rust_symbols": [
+        "fable2_ui_pattern_set_end",
+        "fable2_ui_pattern_class_type",
+        "fable2_ui_pattern_set_match",
+        "fable2_ui_pattern_limited_span",
+        "fable2_ui_pattern_begin_capture",
+        "fable2_ui_pattern_match_capture",
+        "fable2_ui_pattern_push_position"
+      ]
+    },
+    {
+      "name": "Gameface Lua pattern matcher",
+      "detail": "Executes patterns with balanced delimiters, frontier assertions, captures, and greedy or minimal repetition.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiPatternMatch.inc",
+      "rust_symbols": [
+        "fable2_ui_run_pattern"
+      ]
+    },
+    {
+      "name": "Gameface Lua string search and iteration",
+      "detail": "Search by literal or pattern, push match bounds and captures, and advance gmatch over repeated and empty matches.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiStringSearch.inc",
+      "rust_symbols": [
+        "fable2_ui_string_find_start",
+        "fable2_ui_string_find_tail",
+        "fable2_ui_string_search_results",
+        "fable2_ui_string_iterator_advance",
+        "fable2_ui_string_iterator_init"
+      ]
+    },
+    {
+      "name": "Gameface Lua string substitution",
+      "detail": "Expand replacement templates and captures, dispatch replacement callbacks, and advance bounded gsub searches.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiSubstitution.inc",
+      "rust_symbols": [
+        "fable2_ui_finish_literal_replacement",
+        "fable2_ui_literal_replacement_slice",
+        "fable2_ui_literal_replacement_text",
+        "fable2_ui_substitution_literals",
+        "fable2_ui_substitution_kind",
+        "fable2_ui_substitution_escape",
+        "fable2_ui_substitution_step",
+        "fable2_ui_substitution_result"
+      ]
+    },
+    {
+      "name": "Gameface Lua string formatting and bytecode export",
+      "detail": "Parse format fields, quote byte strings, and prepare and append the original Lua bytecode header and output.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiStringFormat.inc",
+      "rust_symbols": [
+        "fable2_ui_format_quote_token",
+        "fable2_ui_format_specifier",
+        "fable2_ui_format_digit",
+        "fable2_ui_format_integer_argument",
+        "fable2_ui_dump_header",
+        "fable2_ui_dump_prepare_stack"
+      ]
+    },
+    {
+      "name": "Text widget renderer commands",
+      "detail": "Resolve text handles, unpack layout and font commands, and manage renderer phases and glyph resources.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextCommands.inc",
+      "rust_symbols": [
+        "fable2_ui_text_dispatch",
+        "fable2_ui_text_renderer_command",
+        "fable2_ui_text_position",
+        "fable2_ui_text_box_release",
+        "fable2_ui_text_resource_link"
+      ]
+    },
+    {
+      "name": "Font and text widget resource ownership",
+      "detail": "Detach handles, recheck notification list ownership after callbacks, initialize font resource records, and release owned references.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiFontResources.inc",
+      "rust_symbols": [
+        "fable2_ui_font_unlink",
+        "fable2_ui_font_list_next",
+        "fable2_ui_font_begin_allocation",
+        "fable2_ui_font_begin_drop",
+        "fable2_ui_font_release_reference",
+        "fable2_ui_font_store_interface"
+      ]
+    },
+    {
+      "name": "Text widget construction and option handling",
+      "detail": "Initialize widget payloads, parse option prefixes, report text positions, validate widget commands, and resize their byte buffers.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextWidgets.inc",
+      "rust_symbols": [
+        "fable2_ui_text_widget_construct",
+        "fable2_ui_text_widget_attach_payload",
+        "fable2_ui_text_widget_option",
+        "fable2_ui_text_widget_text_location",
+        "fable2_ui_text_widget_copy_prefix",
+        "fable2_ui_text_widget_query_payload",
+        "fable2_ui_text_widget_copy_buffer"
+      ]
+    },
+    {
+      "name": "Typed text widget options",
+      "detail": "Read numeric and boolean values, preserve diagnostic text, and transfer string and fixed-width option values through widget callbacks.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiOptionValues.inc",
+      "rust_symbols": [
+        "fable2_ui_option_input",
+        "fable2_ui_option_diagnostic",
+        "fable2_ui_option_numeric_text",
+        "fable2_ui_option_boolean_key",
+        "fable2_ui_option_transfer",
+        "fable2_ui_option_read_bytes"
+      ]
+    },
+    {
+      "name": "Text widget option records and chains",
+      "detail": "Manage registered option records and member chains, including tree insertion, ownership, destruction, and member counts.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiOptionTree.inc",
+      "rust_symbols": [
+        "fable2_ui_option_tree_set_table",
+        "fable2_ui_option_tree_initialize_node",
+        "fable2_ui_option_tree_link_owner",
+        "fable2_ui_option_tree_branch",
+        "fable2_ui_option_tree_count"
+      ]
+    },
+    {
+      "name": "Text option scope lookup and lifetime",
+      "detail": "Select cached and nested options, manage their parent links and ownership, and report widget source parsing errors.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiOptionScopes.inc",
+      "rust_symbols": [
+        "fable2_ui_scope_links",
+        "fable2_ui_scope_cached",
+        "fable2_ui_scope_select",
+        "fable2_ui_scope_pop",
+        "fable2_ui_scope_append",
+        "fable2_ui_scope_parse_report"
+      ]
+    },
+    {
+      "name": "Text render queue and command payloads",
+      "detail": "Initialize the render queue and workers, wrap its cursor, release pending bytes, and transfer text drawing commands.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiRenderQueue.inc",
+      "rust_symbols": [
+        "fable2_ui_render_queue_layout",
+        "fable2_ui_render_queue_ring_init",
+        "fable2_ui_render_queue_advance",
+        "fable2_ui_render_queue_release",
+        "fable2_ui_render_queue_command",
+        "fable2_ui_render_queue_write"
+      ]
+    },
+    {
+      "name": "Text renderer resource registries",
+      "detail": "Resolve resource requests, walk and clear registries, preserve cache insertion hints, and release resource references.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextRegistry.inc",
+      "rust_symbols": [
+        "fable2_ui_text_registry_prepare_request",
+        "fable2_ui_text_registry_request_result",
+        "fable2_ui_text_registry_clear_list",
+        "fable2_ui_text_registry_initialize_tree",
+        "fable2_ui_text_registry_lookup",
+        "fable2_ui_text_registry_rich_payload"
+      ]
+    },
+    {
+      "name": "UI request worker lifecycle",
+      "detail": "Start request workers, preserve timeout and rollover behavior, and manage locked request queue membership and dispatch.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiRequests.inc",
+      "rust_symbols": [
+        "fable2_ui_initialize_timer",
+        "fable2_ui_set_timer_frequency",
+        "fable2_ui_plan_timer",
+        "fable2_ui_commit_timer",
+        "fable2_ui_request_poll",
+        "fable2_ui_request_prepare_workers",
+        "fable2_ui_request_channel",
+        "fable2_ui_request_unlink",
+        "fable2_ui_request_prepare_node",
+        "fable2_ui_request_commit_node"
+      ]
+    },
+    {
+      "name": "Text widget fixed-size memory pools",
+      "detail": "Initialize fixed-size slots, preserve the free list and memory guards, and enforce and release per-key quotas under the pool lock.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextPool.inc",
+      "rust_symbols": [
+        "fable2_ui_text_pool_initialize",
+        "fable2_ui_text_pool_link_slot",
+        "fable2_ui_text_pool_take_slot",
+        "fable2_ui_text_pool_return_slot",
+        "fable2_ui_text_pool_quota",
+        "fable2_ui_text_pool_release_quota"
+      ]
+    },
+    {
+      "name": "Text element layout and draw state",
+      "detail": "Prepare draw regions, query resource state, preserve render timer limits, and search the element order tree.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextElements.inc",
+      "rust_symbols": [
+        "fable2_ui_text_element_chunks",
+        "fable2_ui_text_element_layout_span",
+        "fable2_ui_text_element_region",
+        "fable2_ui_text_element_draw_timer",
+        "fable2_ui_text_element_snapshot",
+        "fable2_ui_text_element_bound"
+      ]
+    },
+    {
+      "name": "Text buffer ownership and lifetime",
+      "detail": "Track queued text ranges and page cursors, grow and release glyph buffers, prune empty elements, and retain interfaces during assignment.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextBuffers.inc",
+      "rust_symbols": [
+        "fable2_ui_text_buffer_consume_event",
+        "fable2_ui_text_buffer_discard_use",
+        "fable2_ui_text_buffer_append_pending",
+        "fable2_ui_text_buffer_grow",
+        "fable2_ui_text_buffer_install_array",
+        "fable2_ui_text_buffer_assign_interface"
+      ]
+    },
+    {
+      "name": "Text element ordering and group transitions",
+      "detail": "Find or insert ordered elements, erase equal-key ranges, move elements between groups, and preserve glyph slot allocation and recovery.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextOrder.inc",
+      "rust_symbols": [
+        "fable2_ui_text_order_parent",
+        "fable2_ui_text_order_key_range",
+        "fable2_ui_text_order_group_slot",
+        "fable2_ui_text_order_manager_pool",
+        "fable2_ui_text_order_take_budget",
+        "fable2_ui_text_order_recover"
+      ]
+    },
+    {
+      "name": "Text frame traversal and startup",
+      "detail": "Advance the text render segments, synchronize element refresh timers, consume queued frame events, and initialize the active text manager and resources.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextFrame.inc",
+      "rust_symbols": [
+        "fable2_ui_text_frame_stamp",
+        "fable2_ui_text_frame_finish_draw",
+        "fable2_ui_text_frame_refresh",
+        "fable2_ui_text_frame_configure",
+        "fable2_ui_text_frame_capacity",
+        "fable2_ui_text_frame_install_manager"
+      ]
+    },
+    {
+      "name": "Text provider registry and ownership",
+      "detail": "Resolve registered text providers, copy text style records, retain resource interfaces, and route requests to the selected provider.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextProvider.inc",
+      "rust_symbols": [
+        "fable2_ui_text_provider_registry",
+        "fable2_ui_text_provider_tables",
+        "fable2_ui_text_provider_names",
+        "fable2_ui_text_provider_dispatch",
+        "fable2_ui_text_provider_copy_header",
+        "fable2_ui_text_provider_copy_style"
+      ],
+      "entries": [
+        "sub_82C0AE90",
+        "sub_82C0AF00",
+        "ProcessAndProcessAndProcess2296_82C0AF58",
+        "sub_82C0B078",
+        "sub_82C0B080",
+        "sub_82C0B0E0",
+        "sub_82C0B150",
+        "ProcessAndProcessAndProcess2051_82C0B208",
+        "ProcessAndProcessAndProcess2060_82C0B288",
+        "sub_82C0B358",
+        "ProcessAndProcessAndProcess2297_82C0B360",
+        "sub_82C0B398",
+        "ProcessAndProcessAndProcess2298_82C0B3A0",
+        "ProcessAndProcessAndProcess1086_82C0B3D8",
+        "sub_82C0B478",
+        "sub_82C0B4B0",
+        "sub_82C0B560",
+        "ProcessAndProcessAndProcess1844_82C0B590",
+        "sub_82C0B5D8",
+        "ProcessAndProcessAndProcess1881_82C0B7F8"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Text objects and ordered resource lookup",
+      "detail": "Route text object calls, search ordered resource records, initialize rendering state, and release child resources.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextObject.inc",
+      "rust_symbols": [
+        "fable2_ui_text_object_method",
+        "fable2_ui_text_object_default_resource",
+        "fable2_ui_text_object_search_probe",
+        "fable2_ui_text_object_compare_keys",
+        "fable2_ui_text_object_set_vector",
+        "fable2_ui_text_object_advance"
+      ],
+      "entries": [
+        "sub_82C0B5C0",
+        "sub_82C0B5D4",
+        "sub_82C0B5F8",
+        "sub_82C0B614",
+        "sub_82C0B648",
+        "sub_82C0B660",
+        "sub_82C0B678",
+        "TailCall_82C0B680",
+        "TailCall_82C0B688",
+        "sub_82C0B690",
+        "ProcessAndProcessAndProcess1562_82C0B6A8",
+        "BinarySearch_82C0BC08",
+        "sub_82C0BCE0",
+        "ProcessAndProcessAndProcess1724_82C0BD40",
+        "sub_82C0BDD0",
+        "sub_82C0BEB8",
+        "sub_82C0C568",
+        "sub_82C0C918",
+        "ProcessAndProcessAndProcess1725_82C0CB78",
+        "ProcessAndProcessAndProcess1984_82C0CC38"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Text resource trees and rendering bounds",
+      "detail": "Manage text resource registry nodes and child lists, propagate render state, and construct default bounds and retained resource pairs.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextResources.inc",
+      "rust_symbols": [
+        "fable2_ui_text_resources_next",
+        "fable2_ui_text_resources_retirement",
+        "fable2_ui_text_resources_finish_registry",
+        "fable2_ui_text_resources_copy_pair",
+        "fable2_ui_text_resources_child_vector",
+        "fable2_ui_text_resources_bounds"
+      ],
+      "entries": [
+        "sub_82C0C738",
+        "sub_82C0CA18",
+        "sub_82C0CC98",
+        "ProcessAndProcessAndProcess2611_82C0CD48",
+        "ProcessAndProcessAndProcess869_82C0CDC8",
+        "sub_82C0CE28",
+        "ProcessAndProcessAndProcess2475_82C0CEC8",
+        "ProcessAndProcessAndProcess2203_82C0CF68",
+        "sub_82C0CFC0",
+        "ProcessAndProcessAndProcess1005_82C0D068",
+        "sub_82C0D100",
+        "sub_82C0D180",
+        "ProcessAndProcessAndProcess2299_82C0D2A0",
+        "ProcessAndProcessAndProcess1231_82C0D2F8",
+        "sub_82C0D390",
+        "sub_82C0D410",
+        "ProcessAndProcessAndProcess961_82C0D488",
+        "sub_82C0D558",
+        "sub_82C0DCC0",
+        "sub_82C0E280"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Text report formatting and markup",
+      "detail": "Append formatted values and emit ordered widget and member markup while retaining temporary string lifetimes.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextMarkup.inc",
+      "rust_symbols": [
+        "fable2_ui_text_markup_integer_template",
+        "fable2_ui_text_markup_string_member",
+        "fable2_ui_text_markup_default_value",
+        "fable2_ui_text_markup_report",
+        "fable2_ui_text_markup_descriptor"
+      ],
+      "entries": [
+        "sub_82BFF768",
+        "ProcessAndProcessAndProcess1964_82BFF7A0",
+        "sub_82BFF7D8",
+        "sub_82BFF810",
+        "sub_82BFF848",
+        "sub_82BFF8B0",
+        "sub_82BFF918",
+        "sub_82BFF980",
+        "sub_82BFFB08",
+        "sub_82C0BEE8"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Font dispatch and render-object lifetime",
+      "detail": "Select the font renderer, issue frame and draw requests, and preserve vector resources, lazy text bindings, and release order.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiFontDispatch.inc",
+      "rust_symbols": [
+        "fable2_ui_font_dispatch_renderer",
+        "fable2_ui_font_dispatch_initialize",
+        "fable2_ui_font_dispatch_destroy",
+        "fable2_ui_font_dispatch_bind",
+        "fable2_ui_font_dispatch_limit",
+        "fable2_ui_font_dispatch_scalar"
+      ],
+      "entries": [
+        "ProcessAndProcessAndProcess1553_82BFFB10",
+        "ProcessAndJumpTo_82BFFB38",
+        "sub_82BFFB40",
+        "ProcessAndProcessAndProcess1554_82BFFB88",
+        "sub_82BFFBB0",
+        "ProcessAndProcessAndProcess1923_82BFFBD8",
+        "sub_82BFFC20",
+        "ProcessAndProcessAndProcess1555_82BFFC68",
+        "sub_82BFFCE8",
+        "ProcessAndProcessAndProcess2652_82BFFD30",
+        "ProcessAndProcessAndProcess1556_82BFFD88",
+        "ProcessAndProcessAndProcess2284_82BFFE50",
+        "ProcessAndProcessAndProcess1965_82BFFEA8",
+        "sub_82BFFEE8",
+        "ProcessAndComputeAndProcess17_82BFFF40",
+        "sub_82C0D5C0",
+        "ProcessAndProcessAndProcess2001_82C0D7D8",
+        "ProcessAndProcessAndProcess1986_82C0D8B8",
+        "sub_82C0DB70",
+        "sub_82C0DC18"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Font routes, text containers, and glyph lookup",
+      "detail": "Route text and layout calls, bind and clear text containers, and select stored glyph bounds before drawing.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiFontRoutes.inc",
+      "rust_symbols": [
+        "fable2_ui_font_route_open_tree",
+        "fable2_ui_font_route_init_tree",
+        "fable2_ui_font_route_glyph_query",
+        "fable2_ui_font_route_glyph_bound"
+      ],
+      "entries": [
+        "ProcessAndProcess_82BFFFB0",
+        "sub_82C00028",
+        "ProcessAndProcessAndProcess2623_82C00030",
+        "sub_82C00038",
+        "sub_82C00040",
+        "ProcessAndProcessAndProcess2428_82C00048",
+        "sub_82C00050",
+        "ProcessAndProcessAndProcess1557_82C000B0",
+        "sub_82C000B8",
+        "sub_82C000C0",
+        "sub_82C000C8",
+        "sub_82C000F0",
+        "UIText_RenderWithFont",
+        "sub_82C00100",
+        "TailCall_82C00108",
+        "TailCall_82C00110",
+        "TailCall_82C00118",
+        "TailCall_82C00120",
+        "TailCall_82C00128",
+        "sub_82C00300",
+        "sub_82C00338",
+        "sub_82C00418",
+        "sub_82C00420",
+        "sub_82C00428",
+        "sub_82C00430",
+        "sub_82C00438",
+        "sub_82C00440",
+        "sub_82C00458",
+        "sub_82C00460",
+        "sub_82C00468",
+        "sub_82C00480",
+        "sub_82C00488",
+        "sub_82C00490",
+        "sub_82C00498",
+        "sub_82C0E320",
+        "sub_82C0F360",
+        "sub_82C0F7E8",
+        "sub_82C102D0",
+        "sub_82C10370",
+        "UIFont_LookupGlyph"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Text resource lookup and render-object ownership",
+      "detail": "Manage renderer objects and child references, resolve font resources, and measure text placement against linked positions.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextLifetime.inc",
+      "rust_symbols": [
+        "fable2_ui_text_lifetime_install_table",
+        "fable2_ui_text_lifetime_open_renderer",
+        "fable2_ui_text_lifetime_finish_renderer",
+        "fable2_ui_text_lifetime_decrement",
+        "fable2_ui_text_lifetime_open_event",
+        "fable2_ui_text_lifetime_attach_event",
+        "fable2_ui_text_lifetime_notification",
+        "fable2_ui_text_lifetime_begin_query",
+        "fable2_ui_text_lifetime_query_result",
+        "fable2_ui_text_lifetime_query_values",
+        "fable2_ui_text_lifetime_query_tally",
+        "fable2_ui_text_lifetime_copy_inner",
+        "fable2_ui_text_lifetime_distance",
+        "fable2_ui_text_lifetime_distance_root"
+      ],
+      "entries": [
+        "sub_82C0D678",
+        "ProcessAndProcessAndProcess1985_82C0D738",
+        "ProcessAndProcessAndProcess1134_82C0D9D0",
+        "ProcessAndProcessAndProcess681_82C0DD48",
+        "ProcessAndProcessAndProcess1987_82C0DEA8",
+        "ProcessAndProcessAndProcess2476_82C0DF28",
+        "ProcessAndProcessAndProcess2507_82C0DF98",
+        "ProcessAndProcessAndProcess1988_82C0E010",
+        "ProcessAndProcessAndProcess1989_82C0E098",
+        "ProcessAndProcessAndProcess1959_82C0E108",
+        "ProcessAndProcessAndProcess2612_82C0E1C0",
+        "ProcessAndProcessAndProcess2300_82C0E210",
+        "sub_82C0E288",
+        "ProcessAndProcessAndProcess2052_82C0E548",
+        "sub_82C0E5D8",
+        "ProcessAndProcessAndProcess2508_82C0E6E8",
+        "sub_82C0E7F0",
+        "sub_82C0E990",
+        "sub_82C0F200",
+        "ProcessAndProcessAndProcess2053_82C0F238",
+        "sub_82C0F298",
+        "sub_82C0F2F8"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Text constructors and style options",
+      "detail": "Create text renderer objects, resolve and release cached resources, and apply options and frame dispatch.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextAssembly.inc",
+      "rust_symbols": [
+        "fable2_ui_text_assembly_open_container",
+        "fable2_ui_text_assembly_init_container",
+        "fable2_ui_text_assembly_layout",
+        "fable2_ui_text_assembly_copy_resource",
+        "fable2_ui_text_assembly_count_resource",
+        "fable2_ui_text_assembly_result",
+        "fable2_ui_text_assembly_default_status",
+        "fable2_ui_text_assembly_style_option",
+        "fable2_ui_text_assembly_attach_option",
+        "fable2_ui_text_assembly_child_status",
+        "fable2_ui_text_assembly_retire_children",
+        "fable2_ui_text_assembly_event"
+      ],
+      "entries": [
+        "sub_82C00C28",
+        "sub_82C00C90",
+        "sub_82C00CB8",
+        "ProcessAndProcessAndProcess1935_82C00CF8",
+        "VtableSlotX14_82C01090",
+        "VcallSlot10_82C010A0",
+        "VtableSlotX13_82C010B0",
+        "DispatchSlot36_82C010C0",
+        "VcallSlot12_82C010D0",
+        "sub_82C03BF0",
+        "UIText_FrameRender",
+        "ProcessAndProcessAndProcess1586_82C04248",
+        "sub_82C050A0",
+        "sub_82C08DA8",
+        "ProcessAndProcessAndProcess1924_82C08DB0",
+        "sub_82C08DB8",
+        "ProcessAndProcessAndProcess682_82C0EBF8",
+        "ProcessAndProcessAndProcess1990_82C0EEC8",
+        "sub_82C0F3F8",
+        "sub_82C0F698",
+        "sub_82C0F8E0",
+        "ProcessAndProcessAndProcess1991_82C0F998",
+        "sub_82C0FAD0",
+        "sub_82C103E8",
+        "ProcessAndProcessAndProcess2478_82C10498"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Glyph measurements and text layout refresh",
+      "detail": "Measure glyph bounds and motion, assemble fallback styles, and refresh, move, and retire layout records.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextLayout.inc",
+      "rust_symbols": [
+        "fable2_ui_text_layout_set_flag",
+        "fable2_ui_text_layout_flag",
+        "fable2_ui_text_layout_position",
+        "fable2_ui_text_layout_glyph_range",
+        "fable2_ui_text_layout_glyph_span",
+        "fable2_ui_text_layout_glyph_value",
+        "fable2_ui_text_layout_measure_glyph",
+        "fable2_ui_text_layout_redirect",
+        "fable2_ui_text_layout_append",
+        "fable2_ui_text_layout_assign_pair",
+        "fable2_ui_text_layout_mirror_binding",
+        "fable2_ui_text_layout_advance_frame",
+        "fable2_ui_text_layout_vectors"
+      ],
+      "entries": [
+        "ProcessAndProcessAndProcess2470_82BFC910",
+        "sub_82C0FB78",
+        "sub_82C0FD40",
+        "ProcessAndProcessAndProcess1563_82C0FFF8",
+        "sub_82C10770",
+        "sub_82C10868",
+        "ProcessAndProcessAndProcess2479_82C10908",
+        "sub_82C10A10",
+        "ProcessAndProcessAndProcess2110_82C10AE0",
+        "sub_82C10B80",
+        "sub_82C10B88",
+        "sub_82C10B90",
+        "ProcessAndProcessAndProcess2480_82C10D00",
+        "ProcessAndProcessAndProcess2481_82C10F18"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Text resource registry insertion",
+      "detail": "Allocate and link resource records, balance ordered text trees, and validate insertion hints against their neighboring keys.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTree.inc",
+      "rust_symbols": [
+        "fable2_ui_link_registry_tree_node",
+        "fable2_ui_init_registry_node",
+        "fable2_ui_finish_registry_node",
+        "fable2_ui_classify_insert_hint",
+        "fable2_ui_resolve_insert_hint",
+        "fable2_ui_store_cursor"
+      ],
+      "entries": [
+        "sub_82C05590",
+        "sub_82C06478",
+        "sub_82C06F70",
+        "sub_82C07180",
+        "sub_82C07390"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Text resource registry deletion",
+      "detail": "Unlink text-cache records, transplant successors, restore red-black tree balance, and return the next cursor after resource cleanup.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTree.inc",
+      "rust_symbols": [
+        "fable2_ui_unlink_registry_tree_node",
+        "fable2_ui_finish_registry_erase"
+      ],
+      "entries": [
+        "sub_82C05158",
+        "sub_82C058E0",
+        "sub_82C06040"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Text resource registration and replay",
+      "detail": "Resolve cached resources, validate provider results, register transforms, and replay persistent resource records.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextRegistry.inc",
+      "rust_symbols": [
+        "fable2_ui_text_registry_register",
+        "fable2_ui_text_registry_replay",
+        "fable2_ui_text_registry_probe",
+        "fable2_ui_text_registry_draw_asset",
+        "fable2_ui_text_registry_provider_status",
+        "fable2_ui_text_registry_add_footprint"
+      ],
+      "entries": [
+        "sub_82C07AB0",
+        "sub_82C07CC8",
+        "sub_82C07D80"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI resource format detection, loading, and module registration",
+      "detail": "Identify resource types, route raw or decoded content to its output stream, release temporary readers and buffers, and register UI modules in their original order.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiOptionScopes.inc",
+      "rust_symbols": [
+        "fable2_ui_content_probe",
+        "fable2_ui_content_output",
+        "fable2_ui_register_modules",
+        "fable2_ui_content_probe_type",
+        "fable2_ui_content_buffer_view"
+      ],
+      "entries": [
+        "sub_82C00B10",
+        "ProcessAndQueryConstructTree_82C02FC8",
+        "ProcessAndQueryAndConstruct_82C033D8"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Front-menu population and element variants",
+      "detail": "Choose and populate available menu buttons, construct element descriptors, and apply matching style variants with fallback values.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiFrontMenu.inc",
+      "rust_symbols": [
+        "fable2_ui_front_menu_populate",
+        "fable2_ui_front_menu_access",
+        "fable2_ui_front_menu_progress",
+        "fable2_ui_front_menu_prepare_descriptor",
+        "fable2_ui_front_menu_visit_variants",
+        "fable2_ui_front_menu_initialize_element",
+        "fable2_ui_front_menu_read_variant"
+      ],
+      "entries": [
+        "FrontMenu_Populate",
+        "FrontMenu_EnsureElement"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Front-menu event routing",
+      "detail": "Process locale changes, confirmation overlays, and front-menu actions with Rust selection, save-list traversal, and menu state updates.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiFrontMenuEvents.inc",
+      "rust_symbols": [
+        "fable2_ui_front_menu_event",
+        "fable2_ui_front_menu_locale",
+        "fable2_ui_front_menu_user_mask",
+        "fable2_ui_front_menu_save_span",
+        "fable2_ui_front_menu_save_limit",
+        "fable2_ui_front_menu_visit_save_rows",
+        "fable2_ui_front_menu_refresh_locale_elements"
+      ],
+      "entries": [
+        "FrontMenu_HandleEvent"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI value construction and startup configuration",
+      "detail": "Construct indexed and named UI values, preserve startup diagnostics, normalize setup options, and copy renderer configuration fields in guest order.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiSetup.inc",
+      "rust_symbols": [
+        "fable2_ui_prepare_index_value",
+        "fable2_ui_finish_index_value",
+        "fable2_ui_initialize_named_value",
+        "fable2_ui_startup_diagnostic",
+        "fable2_ui_validate_setup",
+        "fable2_ui_copy_setup"
+      ],
+      "entries": [
+        "sub_82BFC790",
+        "sub_82BFC950",
+        "sub_82BFC9C0",
+        "sub_82BFCBF8",
+        "sub_82BFCC88"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI runtime startup and render request",
+      "detail": "Start UI workers, queues, pools and text handlers in order. Publish renderer state after setup and route render requests through the selected queue-processing mode.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiSetup.inc",
+      "rust_symbols": [
+        "fable2_ui_start_runtime",
+        "fable2_ui_start_renderer",
+        "fable2_ui_render_request"
+      ],
+      "entries": [
+        "sub_82BFCE30",
+        "ProcessAndProcessAndProcess1552_82BFD7F0",
+        "sub_82BFDBC8"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI resource format dispatch and reader lifetime",
+      "detail": "Open text or binary readers, decode packed resources through the existing codecs, and release temporary readers and buffers in guest order.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiContentLoad.inc",
+      "rust_symbols": [
+        "fable2_ui_load_content",
+        "fable2_ui_read_tree"
+      ],
+      "entries": [
+        "ProcessAndCallMethods_82BFCD38",
+        "ProcessAndConstructTreeAndObject_82BFCEF8"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI resource request and name lifetime",
+      "detail": "Resolve stream, path, and reference requests. Report invalid input, release temporary paths and file references, and publish accepted resources by ID.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiResourceRequests.inc",
+      "rust_symbols": [
+        "fable2_ui_request_resource_stream",
+        "fable2_ui_request_resource_path",
+        "fable2_ui_request_resource_reference"
+      ],
+      "entries": [
+        "ProcessAndConstructWithFlag_82BFD4A8",
+        "ProcessAndConstructString_82BFD600",
+        "ProcessConstructString_82BFD780"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI resource reload and queue removal",
+      "detail": "Walk existing resource registrations, reload and publish available containers, drain pending requests, and remove ranges by resource ID.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiResourceQueue.inc",
+      "rust_symbols": [
+        "fable2_ui_reload_resource_queue",
+        "fable2_ui_remove_resource_requests"
+      ],
+      "entries": [
+        "sub_82BFD228",
+        "sub_82BFD430"
+      ],
+      "linked": []
+    },
+    {
+      "name": "Queued UI text and layout commands",
+      "detail": "Dispatch queued renderer updates, clear and registration requests, preserve completion events and reference lifetimes, and unpack the three layout vectors and scale.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTextCommands.inc",
+      "rust_symbols": [
+        "fable2_ui_submit_text_frame",
+        "fable2_ui_dispatch_queued_text",
+        "fable2_ui_register_queued_text",
+        "fable2_ui_empty_text_command",
+        "fable2_ui_text_command_size",
+        "fable2_ui_dispatch_text_reference",
+        "fable2_ui_unpack_text_layout"
+      ],
+      "entries": [
+        "ThunkTo_UIText_FrameRender_82BFD850",
+        "ProcessAndProcessAndProcess2427_82BFD858",
+        "sub_82BFD8A8",
+        "sub_82BFD8F0",
+        "sub_82BFDA0C",
+        "ProcessAndProcessAndProcess2471_82BFDB60",
+        "sub_82BFDCE0",
+        "sub_82BFDD68"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI module callbacks and lifetimes",
+      "detail": "Advance registration counters after submitting requests, retain pending references and text, initialize tree sentinels, and release module references. Route module callbacks into the native command queue and widget constructors.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiModuleCallbacks.inc",
+      "rust_symbols": [
+        "fable2_ui_module_counter",
+        "fable2_ui_advance_module_counter",
+        "fable2_ui_update_module_pending",
+        "fable2_ui_initialize_module_tree",
+        "fable2_ui_begin_module_destruction",
+        "fable2_ui_finish_module_destruction",
+        "fable2_ui_render_queue_release"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI registered key tree",
+      "detail": "Find resources by key, insert and remove ordered registry nodes, and maintain tree colors, sentinel links, and successor cursors.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiTree.inc",
+      "rust_symbols": [
+        "fable2_ui_find_registered_key",
+        "fable2_ui_initialize_key_tree_node",
+        "fable2_ui_link_registry_tree_node",
+        "fable2_ui_unlink_registry_tree_node",
+        "fable2_ui_finish_registry_erase"
+      ],
+      "entries": [
+        "sub_82BFBBC8",
+        "sub_82BFBC40",
+        "sub_82BFBE00",
+        "ProcessAndProcessAndProcess2074_82BFC278"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI script state lifecycle",
+      "detail": "Construct and attach script states, capture and initialize loaded threads, register callback keys, and dispatch callbacks while guarding against re-entry.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiScriptLifecycle.inc",
+      "rust_symbols": [
+        "fable2_ui_initialize_script_owner",
+        "fable2_ui_run_script_work"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI script vectors, interfaces, commands, and registry",
+      "detail": "Allocate script context and word buffers, preserve cursor ownership, and grow vectors safely. Manage script attachments and synchronized interface lifetimes, dispatch queued commands and Lua source locations, deliver source requests, and report capacity errors. Preserve bounded labels and evaluate registry triggers.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiScriptVector.inc",
+      "rust_symbols": [
+        "fable2_ui_script_vector"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI display device lifecycle, timing, and scaling",
+      "detail": "Initialize and release display resources, manage callbacks, report display registers, and retrain display memory. Resolve video rectangles, generate and pack scaler filters, track the display timebase, and handle frame packets, mode changes, video commands, and fences.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiDisplayDevice.inc",
+      "rust_symbols": [
+        "fable2_ui_display_device"
+      ],
+      "linked": []
+    },
+    {
+      "name": "UI script debugging and prototype inspection",
+      "detail": "Inspect Lua call frames and prototype metadata, validate instructions, resolve script names, and construct script errors.",
+      "subsystem": "ui",
+      "entry_manifest": "src/core/hotfunc/ui/RustUiScriptDebug.inc",
+      "rust_symbols": [
+        "fable2_ui_decode_script_name_instruction",
+        "fable2_ui_find_script_typed_slot",
+        "fable2_ui_finish_script_format",
+        "fable2_ui_initialize_script_debug_info",
+        "fable2_ui_pop_script_debug_closure",
+        "fable2_ui_prepare_script_error_handler",
+        "fable2_ui_read_prototype_debug_element",
+        "fable2_ui_read_prototype_debug_metadata",
+        "fable2_ui_read_script_debug_closure",
+        "fable2_ui_read_script_format_argument",
+        "fable2_ui_read_script_source_info",
+        "fable2_ui_round_parsed_script_number",
+        "fable2_ui_script_debug_option",
+        "fable2_ui_script_format_action",
+        "fable2_ui_script_store_format_args",
+        "fable2_ui_script_type_pair",
+        "fable2_ui_validate_script_prototype",
+        "fable2_ui_write_script_format_character",
+        "fable2_ui_write_script_name_hint",
+        "fable2_ui_write_script_value"
+      ]
+    }
+  ]
+}

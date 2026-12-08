@@ -23,6 +23,28 @@ inline int64_t NowMs() {
       .count();
 }
 
+#ifdef FABLE2_RUST_HOST
+struct Event {
+  int64_t last_ms;
+  int32_t bursts;
+};
+enum class BookEvent : uint32_t { Unhandled, Handled, Open, Close, Reset };
+
+extern "C" void fable2_ui_record_event(const char*, size_t, int64_t (*)());
+extern "C" Event fable2_ui_query_event(const char*, size_t);
+extern "C" BookEvent fable2_ui_book_event(const char*, size_t);
+extern "C" inline int64_t fable2_ui_event_clock() { return NowMs(); }
+
+inline void OnMessage(const std::string& message) {
+  fable2_ui_record_event(message.data(), message.size(), fable2_ui_event_clock);
+}
+inline int Bursts(const std::string& name) {
+  return fable2_ui_query_event(name.data(), name.size()).bursts;
+}
+inline int64_t LastFired(const std::string& name) {
+  return fable2_ui_query_event(name.data(), name.size()).last_ms;
+}
+#else
 struct Registry {
   std::mutex m;
   std::unordered_map<std::string, int64_t> last_ms;  // event name -> last time it fired
@@ -65,5 +87,6 @@ inline int64_t LastFired(const std::string& name) {
   auto it = r.last_ms.find(name);
   return it == r.last_ms.end() ? -1 : it->second;
 }
+#endif
 
 }  // namespace fable2::uievents

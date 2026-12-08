@@ -8,6 +8,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace fable2::gui {
@@ -19,6 +20,64 @@ inline std::string Ci(const std::string& s) {
   return r;
 }
 
+#ifdef FABLE2_RUST_HOST
+namespace prompt_codec {
+using Labels = std::unordered_map<std::string, std::string>;
+struct LabelView { const char* data; size_t length; };
+extern "C" bool fable2_ui_prompt_labels(
+    const char*, size_t, const char*, size_t, void*,
+    bool (*)(void*, const char*, size_t, const char*, size_t));
+extern "C" bool fable2_ui_icon_label(
+    const char*, size_t, bool, void*, LabelView (*)(void*, const char*, size_t),
+    bool (*)(void*, const char*, size_t));
+}  // namespace prompt_codec
+
+inline prompt_codec::Labels ResolveLabels(const std::string& map, const std::string& reserved) {
+  prompt_codec::Labels labels;
+  const auto emit = [](void* state, const char* name, size_t name_length,
+                       const char* value, size_t value_length) noexcept {
+    try {
+      static_cast<prompt_codec::Labels*>(state)->emplace(
+          std::string(name, name_length), std::string(value, value_length));
+      return true;
+    } catch (...) {
+      return false;
+    }
+  };
+  if (!prompt_codec::fable2_ui_prompt_labels(map.data(), map.size(), reserved.data(), reserved.size(),
+                                            &labels, emit)) labels.clear();
+  return labels;
+}
+
+inline std::optional<std::string> IconLabel(const std::string& name,
+                                            const prompt_codec::Labels& labels, bool mouse_look) {
+  struct State {
+    const prompt_codec::Labels& labels;
+    std::string label;
+  } state{labels, {}};
+  const auto lookup = [](void* state, const char* key, size_t length) noexcept -> prompt_codec::LabelView {
+    try {
+      const auto& labels = static_cast<State*>(state)->labels;
+      const auto match = labels.find(std::string(key, length));
+      if (match != labels.end()) return {match->second.data(), match->second.size()};
+    } catch (...) {
+      // A native callback must not unwind through Rust.
+    }
+    return {};
+  };
+  const auto emit = [](void* state, const char* value, size_t length) noexcept {
+    try {
+      static_cast<State*>(state)->label.assign(value, length);
+      return true;
+    } catch (...) {
+      return false;
+    }
+  };
+  if (!prompt_codec::fable2_ui_icon_label(name.data(), name.size(), mouse_look, &state, lookup, emit))
+    return std::nullopt;
+  return std::move(state.label);
+}
+#else
 // Guest-input action aliases (lowercased key -> canonical button).
 inline const std::unordered_map<std::string, std::string>& ButtonAliases() {
   static const std::unordered_map<std::string, std::string> m = {
@@ -199,6 +258,7 @@ inline std::optional<std::string> IconLabel(const std::string& name,
     return mouseLook ? std::optional<std::string>("Mouse") : std::nullopt;
   return std::nullopt;
 }
+#endif
 
 }  // namespace fable2::gui
 

@@ -1,0 +1,13 @@
+UI_ENTRY(0x82C09FE8, ProcessAndProcessAndProcess2068_82C09FE8, Insert)
+UI_ENTRY(0x82C0A1A0, ProcessAndProcessAndProcess2385_82C0A1A0, EraseKey)
+UI_HOOK(0x82C0A230, UITextElement_FieldByIndex, fable2_rust_select_text_group)
+UI_ENTRY(0x82C0A420, sub_82C0A420, InitializeManager)
+UI_ENTRY(0x82C0A4F0, ProcessAndProcessAndProcess2291_82C0A4F0, AllocateSlots)
+UI_ENTRY(0x82C0A590, ProcessAndProcessAndProcess2386_82C0A590, ClearElement)
+UI_ENTRY(0x82C0A828, ProcessAndProcessAndProcess2292_82C0A828, RecoverSlots)
+UI_ENTRY(0x82C0A988, sub_82C0A988, ChangeSelection)
+
+UI_CALLEE(ProcessAndProcessAndProcess2070_82C7E138, InsertNode)
+UI_CALLEE(ProcessAndProcessAndProcess2415_82C7DC58, CountRange)
+UI_CALLEE(ConstructNode20_82A12B08, ConstructGroup)
+UI_CALLEE(ProcessAndStoreAndProcess2_82C6E430, StoreSlot)

@@ -1,9 +1,7 @@
 //! RGB PNG encoding for the Linux runtime's screenshot tool.
 
-use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
-use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 const MAX_BLOCK: usize = u16::MAX as usize;
@@ -169,9 +167,11 @@ pub unsafe extern "C" fn fable2_host_save_png(
     if path_len == 0 {
         return false;
     }
-    let path = OsStr::from_bytes(std::slice::from_raw_parts(path, path_len));
+    let Some(path) = crate::native_path::from_bytes(std::slice::from_raw_parts(path, path_len)) else {
+        return false;
+    };
     save(
-        Path::new(path),
+        path,
         size,
         std::slice::from_raw_parts(rgb, size.rgb_bytes),
     )

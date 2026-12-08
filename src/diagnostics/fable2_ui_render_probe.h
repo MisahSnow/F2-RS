@@ -286,33 +286,69 @@ inline bool hook(const char* name, PPCContext& ctx, uint8_t* base) {
 // (Pattern: weak sub_XXX forwards to __imp__sub_XXX; we replace the weak
 // wrapper with a strong one that does probe work then calls the original.)
 extern "C" void __imp__ThunkTo_UIText_FrameRender_82BFD850(PPCContext& ctx, uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_submit_text_frame);
+#endif
 extern "C" void ThunkTo_UIText_FrameRender_82BFD850(PPCContext& ctx, uint8_t* base) {
   if (fable2::uir::hook("ThunkTo_UIText_FrameRender_82BFD850", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_submit_text_frame(ctx, base);
+#else
   __imp__ThunkTo_UIText_FrameRender_82BFD850(ctx, base);
+#endif
 }
 
 extern "C" void __imp__UITextItem_Render(PPCContext& ctx, uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_text_item_render);
+#endif
 extern "C" void UITextItem_Render(PPCContext& ctx, uint8_t* base) {
   if (fable2::uir::hook("UITextItem_Render", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_text_item_render(ctx, base);
+#else
   __imp__UITextItem_Render(ctx, base);
+#endif
 }
 
 extern "C" void __imp__UIText_RenderWithFont(PPCContext& ctx, uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_render_with_font);
+#endif
+
 extern "C" void UIText_RenderWithFont(PPCContext& ctx, uint8_t* base) {
   if (fable2::uir::hook("UIText_RenderWithFont", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_render_with_font(ctx, base);
+#else
   __imp__UIText_RenderWithFont(ctx, base);
+#endif
 }
 
 extern "C" void __imp__UITextElement_GrowBuffer(PPCContext& ctx, uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_grow_text_buffer);
+#endif
 extern "C" void UITextElement_GrowBuffer(PPCContext& ctx, uint8_t* base) {
   if (fable2::uir::hook("UITextElement_GrowBuffer", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_grow_text_buffer(ctx, base);
+#else
   __imp__UITextElement_GrowBuffer(ctx, base);
+#endif
 }
 
 extern "C" void __imp__UITextElement_FieldByIndex(PPCContext& ctx, uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_select_text_group);
+#endif
 extern "C" void UITextElement_FieldByIndex(PPCContext& ctx, uint8_t* base) {
   if (fable2::uir::hook("UITextElement_FieldByIndex", ctx, base)) return;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_select_text_group(ctx, base);
+#else
   __imp__UITextElement_FieldByIndex(ctx, base);
+#endif
 }
 
 // The per-element DRAW (element vtable [13], invoked via sub_82C09870).

@@ -23,6 +23,7 @@
 #include <fmt/format.h>
 
 #include "fable2_config.h"
+#include "fable2_graphics_settings.h"
 #include "fable2_patches.h"  // fable2::patches::GuestBase
 #include "mouse_look.h"  // fable2::mouselook (shared host/guest mouse-delta state)
 #include "photo_mode_state.h"  // fable2::photomode::active (photo mode owns the camera)
@@ -123,7 +124,11 @@ bool fable2_hook_end_texture_spans(PPCRegister& cursor, PPCRegister& last) {
 // actually asked for motion blur during play.
 void fable2_hook_disable_motion_blur(PPCRegister& f12) {
   static bool logged = false;
+#ifdef FABLE2_RUST_HOST
+  const bool disable = fable2::graphics_settings::MotionBlurDisabled();
+#else
   const bool disable = fable2::config::Get().disable_motion_blur;
+#endif
   if (!logged && f12.f64 != 0.0) {
     logged = true;
     REXSYS_INFO("[motion-blur] game requested full-screen motion blur {:.3f} ({})", f12.f64,

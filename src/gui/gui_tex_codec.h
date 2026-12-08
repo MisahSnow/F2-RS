@@ -23,6 +23,9 @@
 
 #include "xenos_tiling.h"
 
+#ifdef FABLE2_RUST_HOST
+#include "rust_gui_tex_codec.h"
+#else
 namespace fable2::gui {
 namespace texcodec {
 
@@ -731,5 +734,6 @@ inline std::vector<uint8_t> RawBc3LiveSurface(const std::vector<uint8_t>& body, 
 }
 
 }  // namespace fable2::gui
+#endif
 
 #endif  // FABLE2_GUI_GUI_TEX_CODEC_H

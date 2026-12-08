@@ -159,9 +159,16 @@ void QuitGame() {
 }  // namespace fable2::menu
 
 extern "C" void __imp__FrontMenu_Populate(PPCContext& ctx, uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_populate_front_menu);
+#endif
 extern "C" void FrontMenu_Populate(PPCContext& ctx, uint8_t* base) {
   const uint32_t menu = ctx.r3.u32;
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_populate_front_menu(ctx, base);
+#else
   __imp__FrontMenu_Populate(ctx, base);
+#endif
   const uint64_t result = ctx.r3.u64;
   for (const auto& item : fable2::menu::kMainMenuItems) {
     fable2::menu::AddItem(ctx, base, menu, item);
@@ -170,10 +177,17 @@ extern "C" void FrontMenu_Populate(PPCContext& ctx, uint8_t* base) {
 }
 
 extern "C" void __imp__FrontMenu_HandleEvent(PPCContext& ctx, uint8_t* base);
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+extern "C" REX_FUNC(fable2_rust_handle_front_menu_event);
+#endif
 extern "C" void FrontMenu_HandleEvent(PPCContext& ctx, uint8_t* base) {
   if (const auto* item = fable2::menu::FindChosenItem(base, ctx.r4.u32)) {
     item->activate();
     return;
   }
+#if defined(FABLE2_RUST_HOST) && !defined(REXGLUE_PROFILE_GUEST_FUNCTIONS)
+  fable2_rust_handle_front_menu_event(ctx, base);
+#else
   __imp__FrontMenu_HandleEvent(ctx, base);
+#endif
 }

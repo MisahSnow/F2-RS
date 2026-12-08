@@ -177,9 +177,14 @@ struct Sha256 {
 // file cannot be read.
 inline bool Sha256File(const std::filesystem::path& path, std::string& hex_out) {
 #ifdef FABLE2_RUST_HOST
-  auto native = path.native();
+#ifdef _WIN32
+  const auto native = path.u8string();
+#else
+  const auto& native = path.native();
+#endif
   char digest[64];
-  if (!host::fable2_host_sha256(native.data(), native.size(), digest)) return false;
+  if (!host::fable2_host_sha256(reinterpret_cast<const char*>(native.data()),
+                                native.size(), digest)) return false;
   hex_out.assign(digest, sizeof(digest));
   return true;
 #else

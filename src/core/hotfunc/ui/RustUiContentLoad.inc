@@ -1,0 +1,5 @@
+UI_ENTRY(0x82BFCD38, ProcessAndCallMethods_82BFCD38, ReadTree)
+UI_ENTRY(0x82BFCEF8, ProcessAndConstructTreeAndObject_82BFCEF8, LoadContent)
+
+UI_CALLEE(ProcessAndAllocateAndConstruct_82B43C18, ConstructDecodedBuffer)
+UI_CALLEE(SetAndDispatch_82366210, KeepDecodedBuffer)

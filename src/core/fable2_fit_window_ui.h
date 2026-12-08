@@ -32,6 +32,8 @@
 
 #pragma once
 
+#include "fable2_graphics_options.h"
+#include "fable2_graphics_settings.h"
 #include "fable2_ui_events.h"
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -48,6 +50,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -58,7 +61,7 @@ REXCVAR_DEFINE_BOOL(fit_window_hud_to_edges, true, "Display",
 REXCVAR_DEFINE_BOOL(fit_window_native_16x9, true, "Display",
                     "With fit_game_to_window: keep the game's own 2D screens "
                     "(loading screens, the saving banner) at 16:9 in the "
-                    "middle of the window, including standalone book menus");
+                    "middle of the window. Keep the original book canvas on narrow displays");
 REXCVAR_DEFINE_DOUBLE(fit_window_quad_power, 1.0, "Display",
                       "With fit_window_native_16x9: the game's own 2D quads are "
                       "squeezed by ((16/9)/aspect)^this (clip space)");
@@ -68,9 +71,18 @@ REXCVAR_DEFINE_DOUBLE(fit_window_text_power, 1.0, "Display",
 REXCVAR_DEFINE_BOOL(fit_window_ui_log, true, "Display",
                     "Log [ui-layout] lines: the element tree of each menu "
                     "and HUD screen as it loads, plus Gameface script messages");
+#ifdef FABLE2_RUST_HOST
+REXCVAR_DEFINE_BOOL(rust_menu_navigation, true, "Input",
+                    "Use native Rust timing and animation updates in expandable menus.");
+REXCVAR_DEFINE_BOOL(menu_animations_per_frame, true, "Display",
+                    "Sample menu list animations on every rendered frame.");
+REXCVAR_DEFINE_BOOL(fast_menu_navigation, true, "Input",
+                    "Start list motion on selection and shorten scroll and held-repeat timing.");
+#endif
 
 namespace fable2::fitwindow {
 inline float CurrentAspect();
+inline bool TrackBookPresentation();
 inline void SetBookCanvas(bool active);
 inline void SetVideoCanvas(bool active);
 inline bool WriteGuestAspect(float aspect);
@@ -83,15 +95,16 @@ namespace detail {
 // Test builds log the layout whatever fit_window_ui_log says, because L's
 // config file does not reach this cvar. Bump kBuild with each test zip.
 inline constexpr bool kAlwaysLogLayout = true;
-inline constexpr int kBuild = 56;
+inline constexpr int kBuild = 57;
 inline bool LogLayout() {
   return kAlwaysLogLayout || REXCVAR_GET(fit_window_ui_log);
 }
 
 inline std::atomic<rex::memory::Memory*> g_memory{nullptr};
 inline uint32_t g_script_buffer = 0;  // guest address, kScriptBufferSize bytes
-inline constexpr uint32_t kScriptBufferSize = 32 * 1024;  // build 24 script was 16.1 KB and silently never ran
+inline constexpr uint32_t kScriptBufferSize = 48 * 1024;
 inline std::atomic<uint32_t> g_presentations{0};
+inline std::atomic<bool> g_opening_title{true};
 
 inline constexpr uint32_t kGamefaceCodeBegin = 0x82BA0000;
 inline constexpr uint32_t kGamefaceCodeEnd = 0x82BE0000;
@@ -267,7 +280,7 @@ out("moved " .. moved .. " widescreen elements")
 
 -- Menus. They have no widescreen layout, so each known screen gets its own
 -- fix, found by element names from the layout log.
-if not moveHud and not fitBook then return end
+if not moveHud and not fitBook and not fastMenus and not rustMenus then return end
 local function kids(e)
   local okc, k = pcall(getChildren, e)
   if okc and type(k) == "table" then return k end
@@ -387,6 +400,7 @@ end
 -- frame with the current dx. cover/page/card are dx times a tuning factor
 -- (fixMenus sets them each frame; __fitwin_tune.cover/page/card).
 local cover, page, card, bookCover, paper = 0, 0, 0, 0, 0
+local menuDx, coverExtra = 0, 0
 local staticParts = { Buttons = true, KeyLight = true, MenuHighlight = true,
   Money = true }
 -- The covers and the character cards are keyframe-animated on their own
@@ -407,6 +421,24 @@ local function childMove(parent, key, wantName, delta, deeper)
     end
   end
 end
+-- The sides of the book are separate planes. Extend each toward the edge
+-- of a wider window while keeping its inner edge against the page.
+local function fitCover(parent, key, shift, side, overlap)
+  if not parent then return end
+  for _, e in ipairs(kids(parent)) do
+    local name = tostring(attr(e, "name"))
+    if name:find("^frame_new") then
+      local path = key .. "/" .. name
+      local sxKey = path .. ".scale.x"
+      local sx = first[sxKey] or attr(e, "scale.x")
+      local pivot = attr(e, "pivot.x") or 0
+      local extra = (coverExtra + (overlap or 0)) / 100
+      local inner = -side * 50
+      nudge(e, path, "position.x", shift - (inner - pivot) * extra)
+      if sx and sx > 0 then nudge(e, path, "scale.x", extra) end
+    end
+  end
+end
 local screen = "other"
 local function spreadMenu(menu)
   if not menu then return end
@@ -421,13 +453,17 @@ local function spreadMenu(menu)
         -- Build 20: on the main menu the frame pieces are animated and the
         -- moves on them never showed, so the frame node moves instead.
         nudge(k[i], "LeftFrame", "position.x", -cover)
+        fitCover(k[i], "LeftFrame", 0, -1)
       elseif n == "LeftFrame" then
-        childMove(k[i], "LeftFrame", "^frame_new", -cover)
+        local overlap = math.min(math.max(0, menuDx) * 0.07, 16)
+        fitCover(k[i], "LeftFrame", -cover + overlap, -1, overlap)
+      elseif n == "Title" and child(k[i], "Group") then
+        childMove(k[i], "ExpandableMenu/Title", "^Group$", -menuDx)
       else
         -- Build 13 also shifted g_MenuPositionSlots, but those slots are
         -- relative to Buttons, so items moved twice and their labels slid
         -- under the cover.
-        nudge(k[i], "ExpandableMenu/" .. n, "position.x", -dx)
+        nudge(k[i], "ExpandableMenu/" .. n, "position.x", -menuDx)
       end
     end
   end
@@ -463,9 +499,6 @@ if child(layer, "PressStart") then screen = "title"
 elseif child(layer, "choosecard") and child(layer, "Foreground") then screen = "mainmenu"
 end
 out("screen kind: " .. screen)
--- The title's black box stayed 16:9 in build 6 although its White plane
--- was widened, so something clips that layer. Log every layer attribute
--- from this list that exists, to find the one that sizes it.
 if logTree then
   local names = { "background", "backgroundcolor", "backgroundcolour",
     "backgroundcolor.r", "bgcolor", "left", "top", "right", "bottom",
@@ -497,6 +530,10 @@ end
 local leftFrame = find(layer, "LeftFrame", 0)
 local rightFrame = find(layer, "RightFrame", 0)
 local menu = find(layer, "ExpandableMenu", 0)
+local highlight = menu and child(menu, "MenuHighlight")
+local promptGroup = highlight and child(highlight, "Group")
+local confirmPrompt = promptGroup and child(promptGroup, "green_top")
+local translucentPrompt = promptGroup and child(promptGroup, "green_top_translucent")
 local pages = find(layer, "Pages", 0)
 local cards = child(layer, "choosecard")
 local boy = cards and child(cards, "Boy")
@@ -507,6 +544,25 @@ out("screen kind now: " .. screen)
 -- screen actually displayed, including when a cached parent reopens.
 local authoredMenu = screen == "book" or screen == "mainmenu" or screen == "title"
 local contract = child(scene, "UIContract")
+local updateGraphicsOptions
+if installGraphicsOptions and contract and
+    child(child(child(child(pages, "Page1"), "Contents"), "Options"), "Subtitles_pickbox") then
+  updateGraphicsOptions = installGraphicsOptions(contract, g_Menu, g_MenuFormatter)
+end
+local function alignConfirmPrompt()
+  if confirmPrompt and translucentPrompt then
+    -- Both versions of the A face share the same rim. Align their centers
+    -- so changes in opacity do not move the face relative to that rim.
+    local y = attr(confirmPrompt, "position.y")
+    if y and attr(translucentPrompt, "position.y") ~= y then
+      pcall(setAttribute, translucentPrompt, "position.y", y)
+    end
+  end
+end
+if (fastMenus or rustMenus) and contract and (screen == "book" or screen == "mainmenu")
+    and type(g_Menu) == "table" and type(g_MenuFormatter) == "table" then
+  installMenuNavigation(contract, fastMenus, rustMenus, frameMenus, alignConfirmPrompt)
+end
 if fitBook and contract then
   local enter = authoredMenu and ("[book-enter]" .. screenID) or "[overlay-enter]"
   pcall(registerForEvent, "OnEnter", contract, function() output(enter) end)
@@ -521,7 +577,7 @@ local dialogPaper = child(layer, "paper")
 local dialogTint = dialogPaper and child(dialogPaper, "MessageBox") and child(layer, "Background")
 local dialogWidth = dialogTint and attr(dialogTint, "scale.x")
 if not moveHud and not dialogWidth then return end
-local masks = nil
+local masks, reusableTokens = nil, nil
 -- Pressing Start shows a 16:9 black box before the book: BackgroundTint
 -- fading in from black. The game draws it at its animated scale while that
 -- runs, so the camera zooms in by the window's extra width while the tint is
@@ -552,6 +608,7 @@ local function pauseFade()
   end
 end
 local function fixMenus()
+  alignConfirmPrompt()
   if dialogWidth then
     local width = dialogWidth * math.max(1, r)
     if attr(dialogTint, "scale.x") ~= width then
@@ -559,50 +616,45 @@ local function fixMenus()
     end
   end
   if not moveHud then return end
-  if fitBook and authoredMenu then
-    if fixTick % 10 == 0 then pcall(output, "[fitwin-menu]") end
-    return
-  end
-  -- Tuned live against vanilla 16:9 (build 29 screenshots at 4:3, 2.39 and
-  -- 32:9): the covers keep their vanilla visible width at the window edges
-  -- (dx), the paper stays under the right cover (1.2 dx: at dx a strip
-  -- showed beside it on the Weapons screen), and the waiting
-  -- cards, in a 0.75-scaled parent, stay off-screen (1.8 dx).
-  cover = dx * tk("cover", 1)
-  page = dx * tk("page", 1.2)
+  -- Keep the page, labels and menus within the width of the book backing.
+  -- At wider aspects only the decorative cover planes grow further.
+  local extra = math.max(dx - 220, 0)
+  menuDx = math.min(dx, 220) - math.min(extra * 0.47, 220)
+  coverExtra = math.max(dx - menuDx, 0)
+  cover = menuDx * tk("cover", 1)
+  page = menuDx * tk("page", 0.95)
   card = dx * tk("card", 1.8)
-  -- Book screens' right cover (ws tune bookcover, 1.2): moves with the
-  -- pages, so pages meet it as in vanilla (shop front page, Items).
-  bookCover = dx * tk("bookcover", 1.2)
-  paper = dx * tk("paper", 1.5)
+  bookCover = menuDx * tk("bookcover", 0.95)
+  paper = menuDx * tk("paper", 1.25)
   if screen == "title" then
-    -- Title: left as authored. Its 16:9 box (White) is on the title's
-    -- timeline: scale, position.z and the title camera are put back when it
-    -- draws (console tests, build 26-27), and clone() refuses it ("different
-    -- time context"); only its opacity sticks. The main menu's panorama runs
-    -- in another Lua state and shows at the box's sides until the box fades
-    -- out after the legal text. Open: finding the box's keyframe data.
+    -- The animated fade is widened when its vertices are uploaded.
   elseif screen ~= "other" then
     -- Tell the host a menu is open: menus play small Bink previews (the
     -- Abilities pages), which must not letterbox the whole screen.
     if fixTick % 10 == 0 then pcall(output, "[fitwin-menu]") end
     spreadMenu(menu)
-    if not menu and leftFrame then childMove(leftFrame, "LeftFrame", "^frame_new", -cover) end
+    if not menu and leftFrame then fitCover(leftFrame, "LeftFrame", -cover, -1) end
     -- Build 42-43 (shop, 2.39:1): the game positions each page's Contents
     -- itself when it flips pages, so moving Contents left the next page at
     -- its vanilla x, beside the current one; moving the Book or a page
     -- component reads back but does not draw. So a component page moves its
     -- grandchildren (the nodes inside Contents and the page's Group), which
     -- the game leaves alone.
+    -- Overlap the page edge to cover the inactive page behind it on
+    -- wider displays. Keep the controls and their clip masks together.
+    local rightOverlap = math.min(extra * 0.38, 170)
+    local pageInset = rightOverlap * 0.72
+    page, paper = page - pageInset, paper - pageInset
     if screen == "mainmenu" then
-      nudge(rightFrame, "RightFrame", "position.x", cover)
+      nudge(rightFrame, "RightFrame", "position.x", cover - rightOverlap)
     else
       -- Book screens: the right cover moves with the paper (page), so the
       -- page keeps its vanilla gap to it (build 44: at cover = dx, "Select
       -- A" slid under it; build 45: moving the text by dx instead put it
       -- out of step with the page's clip mask).
-      childMove(rightFrame, "RightFrame", "^Group$", bookCover)
+      childMove(rightFrame, "RightFrame", "^Group$", bookCover - rightOverlap)
     end
+    fitCover(child(rightFrame, "Group"), "RightFrame/Group", 0, 1, rightOverlap)
     for _, pg in ipairs(kids(pages or {})) do
       local okt, t = pcall(getElementType, pg)
       local n = tostring(attr(pg, "name"))
@@ -610,7 +662,17 @@ local function fixMenus()
         for _, c in ipairs(kids(pg)) do
           local okc, ct = pcall(getElementType, c)
           if okc and ct ~= "behavior" and ct ~= "material" and ct ~= "texture" then
-            childMove(c, "Pages/" .. n .. "/" .. tostring(attr(c, "name")), ".", page, false)
+            local name = tostring(attr(c, "name"))
+            local path = "Pages/" .. n .. "/" .. name
+            childMove(c, path, ".", page, false)
+            if name == "Contents" then
+              -- A turned page normally disappears behind the right cover.
+              -- Fade the parked contents where the wider opening exposes it.
+              local slot = attr(c, "position.x") or 0
+              local offstage = math.min(1, math.max(0, (slot - 160) / 160))
+              local fade = math.min(1, extra / 160) * offstage
+              scaleBy(c, path, "opacity", 1 - fade)
+            end
           end
         end
       elseif okt and t ~= "behavior" and t ~= "material" and t ~= "texture" then
@@ -688,12 +750,12 @@ local function fixMenus()
         end
       end
       walkMasks(layer, false)
+      reusableTokens = find(layer, "ReusableTokens", 0)
     end
     for i = 1, #masks do
       nudge(masks[i][1], "Mask" .. i .. "/" .. masks[i][2], "position.x", page)
     end
-    local tokens = find(layer, "ReusableTokens", 0)
-    if tokens then nudge(tokens, "ReusableTokens", "position.x", page) end
+    if reusableTokens then nudge(reusableTokens, "ReusableTokens", "position.x", page) end
     pauseFade()
   end
 end
@@ -706,6 +768,7 @@ if type(GUI) == "table" and not GUI.fitwinHooked then
   local frames = 0
   GUI.onUpdate = function(...)
     if prev then pcall(prev, ...) end
+    if updateGraphicsOptions then updateGraphicsOptions() end
     frames = frames + 1
     fixTick = frames
     if frames == 1 then out("per-frame re-apply running (" .. screen .. ")") end
@@ -720,13 +783,40 @@ else
 end
 )lua";
 
+inline constexpr char kMenuNavigationScript[] =
+#include "fable2_menu_navigation.inc"
+    ;
+
+inline constexpr char kGraphicsOptionsScript[] =
+#ifdef FABLE2_RUST_HOST
+#include "fable2_graphics_options.inc"
+#else
+    ""
+#endif
+    ;
+
 inline std::string BuildScript(float aspect, bool move_hud, bool log_tree, uint32_t screen_id) {
-  char header[220];
+  char header[270];
+  bool fast_menus = false;
+  bool rust_menus = false;
+  bool frame_menus = false;
+#ifdef FABLE2_RUST_HOST
+  fast_menus = REXCVAR_GET(fast_menu_navigation);
+  rust_menus = REXCVAR_GET(rust_menu_navigation);
+  frame_menus = REXCVAR_GET(menu_animations_per_frame);
+#endif
   std::snprintf(header, sizeof(header),
-                "local A, dx, moveHud, logTree, fitBook, screenID = %.4f, %.4f, %s, %s, %s, '%u'",
+                "local A, dx, moveHud, logTree, fitBook, screenID, fastMenus, rustMenus, frameMenus = %.4f, %.4f, %s, %s, %s, '%u', %s, %s, %s\n",
                 aspect, 360.0 * aspect - 640.0, move_hud ? "true" : "false",
-                log_tree ? "true" : "false", REXCVAR_GET(fit_window_native_16x9) ? "true" : "false", screen_id);
-  return std::string(header) + kScript;
+                log_tree ? "true" : "false", fable2::fitwindow::TrackBookPresentation() ? "true" : "false", screen_id,
+                fast_menus ? "true" : "false", rust_menus ? "true" : "false",
+                frame_menus ? "true" : "false");
+  std::string script = header;
+#ifdef FABLE2_RUST_HOST
+  script += graphics_settings::DisplayNamesLua();
+#endif
+  return script + ((fast_menus || rust_menus) ? kMenuNavigationScript : "") +
+      kGraphicsOptionsScript + kScript;
 }
 
 }  // namespace detail
@@ -753,7 +843,11 @@ inline void OnPresentationLoaded(PPCContext& ctx, uint8_t* base,
   // the screen still follows a later `ws on` or `ws aspect`.
   float aspect = fable2::fitwindow::CurrentAspect();
   if (aspect <= 0.0f) aspect = 16.0f / 9.0f;
-  if (!move_hud && !log_tree && !REXCVAR_GET(fit_window_native_16x9)) return;
+  if (!move_hud && !log_tree && !fable2::fitwindow::TrackBookPresentation()
+#ifdef FABLE2_RUST_HOST
+      && !REXCVAR_GET(fast_menu_navigation) && !REXCVAR_GET(rust_menu_navigation)
+#endif
+  ) return;
 
   const uint32_t index = detail::g_presentations.fetch_add(1) + 1;
   REXSYS_INFO("[fit-window] UI screen #{} loaded (0x{:08X}): running the HUD "
@@ -813,6 +907,32 @@ inline void OnGamefaceMessage(uint32_t level, uint32_t text) {
   std::string message;
   if (!detail::ReadGuestString(text, message) || message.empty()) return;
   fable2::uievents::OnMessage(message);  // for the console's waitui / boot
+#ifdef FABLE2_RUST_HOST
+  if (message.starts_with("fireEvent: OnEnter") ||
+      message.starts_with("fireEvent: FINISHED_TRANSITIONING_TO_GAME")) {
+    fable2::graphics_options::ClearCapture();
+  }
+#endif
+  if (message.starts_with("fireEvent: END_STARTED"))
+    detail::g_opening_title.store(false, std::memory_order_relaxed);
+#ifdef FABLE2_RUST_HOST
+  using fable2::uievents::BookEvent;
+  switch (fable2::uievents::fable2_ui_book_event(message.data(), message.size())) {
+    case BookEvent::Open:
+      fable2::fitwindow::SetBookCanvas(true);
+      return;
+    case BookEvent::Close:
+      fable2::fitwindow::SetBookCanvas(false);
+      return;
+    case BookEvent::Handled:
+      return;
+    case BookEvent::Reset:
+      fable2::fitwindow::SetBookCanvas(false);
+      break;
+    case BookEvent::Unhandled:
+      break;
+  }
+#else
   // Ignore an old screen's exit if its child has already entered.
   static std::atomic<uint32_t> book_owner{0};
   constexpr std::string_view enter = "[book-enter]", exit = "[book-exit]";
@@ -836,6 +956,7 @@ inline void OnGamefaceMessage(uint32_t level, uint32_t text) {
     book_owner.store(0);
     fable2::fitwindow::SetBookCanvas(false);
   }
+#endif
   if (message.rfind("[fitwin-menu]", 0) == 0) {
     g_menu_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now().time_since_epoch())
@@ -878,8 +999,17 @@ extern "C" void NoOp_Stub_829CE870(PPCContext& ctx, uint8_t* base) {
 // scales x by (1280/720)/A around the centre). Squeezing the quads the same
 // way keeps them 16:9 in the middle, with the rest of the window black.
 namespace fable2::fitwindow::ui::detail {
+#ifdef FABLE2_RUST_HOST
+extern "C" void fable2_ui_project_loading_widget(uint8_t*, float, float, float, float, float);
+extern "C" bool fable2_ui_fit_quad(uint8_t*, float, bool, double);
+extern "C" double fable2_ui_fit_text(double, float, bool, double);
+extern "C" bool fable2_ui_panel_matches(const uint8_t*, uint32_t);
+extern "C" void fable2_ui_correct_modal(uint8_t*, float, float, bool);
+extern "C" void fable2_ui_clip_glyph_gutters(uint8_t*, uint32_t);
+#endif
 inline std::atomic<uint32_t> g_quad_logs{0};
-inline thread_local uint32_t g_quad_caller = 0;  // who called sub_8235B570
+inline thread_local uint32_t g_quad_caller = 0;  // caller of the quad submission
+inline thread_local bool g_loading_transition_widget = false;
 inline float LoadBEFloat(const uint8_t* p) {
   uint32_t v;
   std::memcpy(&v, p, 4);
@@ -888,18 +1018,42 @@ inline float LoadBEFloat(const uint8_t* p) {
   std::memcpy(&f, &v, 4);
   return f;
 }
+#ifndef FABLE2_RUST_HOST
 inline void StoreBEFloat(uint8_t* p, float f) {
   uint32_t v;
   std::memcpy(&v, &f, 4);
   v = __builtin_bswap32(v);
   std::memcpy(p, &v, 4);
 }
+#endif
 inline void SqueezeQuad(uint8_t* base, uint32_t rect, uint32_t verts,
                         uint32_t caller) {
   if (!verts) return;
   const float aspect = fable2::fitwindow::CurrentAspect();
-  const float kWide = 16.0f / 9.0f;
   uint8_t* v = base + verts;
+  float r[4] = {0, 0, 0, 0};
+  if (rect) for (int i = 0; i < 4; ++i) r[i] = LoadBEFloat(base + rect + i * 4);
+  // In the front menu the widget is still on the panorama's camera plane.
+  // The loading screen's own copy already uses its dedicated camera.
+  const bool transition = g_loading_transition_widget && rect && LoadBEFloat(v + 4) < 0.0f &&
+      (caller == 0x8235AEC1 || caller == 0x8235AEE9 ||
+       caller == 0x8235AF11 || caller == 0x8235C981);
+  if (transition) {
+    // Project the authored rectangles in the active menu camera's field of
+    // view. The full-screen loader uses a different camera and draw pass.
+#ifdef FABLE2_RUST_HOST
+    fable2_ui_project_loading_widget(v, r[0], r[1], r[2], r[3], aspect);
+#else
+    constexpr float vertical = 0.08924762f;
+    const float horizontal = vertical * (aspect > 0.0f ? aspect : 16.0f / 9.0f);
+    for (int i = 0; i < 4; ++i) {
+      uint8_t* vertex = v + i * 64;
+      const float w = LoadBEFloat(vertex + 12);
+      StoreBEFloat(vertex, (r[i & 1 ? 2 : 0] / 640.0f - 1.0f) * horizontal * w);
+      StoreBEFloat(vertex + 8, (1.0f - r[i < 2 ? 3 : 1] / 360.0f) * vertical * w);
+    }
+#endif
+  }
   float x[4];
   for (int i = 0; i < 4; ++i) x[i] = LoadBEFloat(v + i * 64);
   const float lo = std::min(std::min(x[0], x[1]), std::min(x[2], x[3]));
@@ -909,6 +1063,11 @@ inline void SqueezeQuad(uint8_t* base, uint32_t rect, uint32_t verts,
   // text inside (build 36, 32:9 screenshots). Build 15's square made the
   // banners too small and the text spilled out. fit_window_quad_power
   // changes the exponent live.
+#ifdef FABLE2_RUST_HOST
+  const bool squeeze = fable2_ui_fit_quad(v, aspect, REXCVAR_GET(fit_window_native_16x9),
+                                         REXCVAR_GET(fit_window_quad_power));
+#else
+  const float kWide = 16.0f / 9.0f;
   const bool squeeze = REXCVAR_GET(fit_window_native_16x9) && aspect > kWide + 0.01f;
   if (squeeze) {
     const float s = float(std::pow(double(kWide / aspect), REXCVAR_GET(fit_window_quad_power)));
@@ -921,8 +1080,7 @@ inline void SqueezeQuad(uint8_t* base, uint32_t rect, uint32_t verts,
       StoreBEFloat(y, LoadBEFloat(y) * scale);
     }
   }
-  float r[4] = {0, 0, 0, 0};
-  if (rect) for (int i = 0; i < 4; ++i) r[i] = LoadBEFloat(base + rect + i * 4);
+#endif
   // Each new caller + rect once (a count limit only ever showed the first
   // loading screen): tells which builder draws a screen's pieces.
   bool fresh = false;
@@ -939,10 +1097,20 @@ inline void SqueezeQuad(uint8_t* base, uint32_t rect, uint32_t verts,
   }
   if (fresh) {
     Log("[native-2d] quad from 0x%08X rect {%.0f, %.0f, %.0f, %.0f}: x %.2f..%.2f%s",
-        caller, r[0], r[1], r[2], r[3], lo, hi, squeeze ? " (squeezed)" : "");
+        caller, r[0], r[1], r[2], r[3], lo, hi,
+        transition ? " (loading transition)" : squeeze ? " (squeezed)" : "");
   }
 }
 }  // namespace fable2::fitwindow::ui::detail
+
+DECLARE_REX_FUNC(sub_8235ABA0);
+extern "C" void sub_8235ABA0(PPCContext& ctx, uint8_t* base) {
+  auto& active = fable2::fitwindow::ui::detail::g_loading_transition_widget;
+  const bool previous = active;
+  active = true;
+  __imp__sub_8235ABA0(ctx, base);
+  active = previous;
+}
 
 DECLARE_REX_FUNC(sub_8235B110);
 DECLARE_REX_FUNC(sub_8235B570);
@@ -974,11 +1142,17 @@ extern "C" void sub_82358F70(PPCContext& ctx, uint8_t* base) {
 // it is given moves toward the centre by (16/9)/A, matching the banner.
 extern "C" void sub_8235CF68(PPCContext& ctx, uint8_t* base) {
   const float a = fable2::fitwindow::CurrentAspect();
+#ifdef FABLE2_RUST_HOST
+  ctx.f1.f64 = fable2::fitwindow::ui::detail::fable2_ui_fit_text(
+      ctx.f1.f64, a, !fable2_fixed_loading_canvas() && REXCVAR_GET(fit_window_native_16x9),
+      REXCVAR_GET(fit_window_text_power));
+#else
   const float wide = 16.0f / 9.0f;
   if (!fable2_fixed_loading_canvas() && REXCVAR_GET(fit_window_native_16x9) && a > wide + 0.01f) {
     ctx.f1.f64 = 640.0 + (ctx.f1.f64 - 640.0) *
                              std::pow(double(wide / a), REXCVAR_GET(fit_window_text_power));
   }
+#endif
   __imp__sub_8235CF68(ctx, base);
 }
 
@@ -1015,6 +1189,37 @@ extern "C" void sub_8235B110(PPCContext& ctx, uint8_t* base) {
 
 namespace fable2::fitwindow::ui::detail {
 
+// The title atlas also supplies the logo. Identify the fade by its full-screen
+// geometry and swatch so the logo and legal text keep their authored size.
+inline bool IsOpeningFade(const uint8_t* v, uint32_t material) {
+  constexpr uint32_t kTitleAtlas = 0x6B8D400F;
+  const auto matches = [v](unsigned offset, float value) {
+    return std::abs(LoadBEFloat(v + offset) - value) < 0.0001f;
+  };
+  return material == kTitleAtlas && g_opening_title.load(std::memory_order_relaxed) &&
+         matches(0, -6.4f) && matches(72, 6.4f) && matches(8, -3.6f) &&
+         matches(2 * 72 + 8, 3.6f) && matches(48, 0.82f) && matches(52, 0.672f);
+}
+
+// The scrolling backdrop uses a repeated strip of seven columns and two rows.
+inline bool IsTitlePanorama(const uint8_t* v, uint32_t material) {
+  constexpr uint32_t kTiles[] = {0x099E8683, 0x1D960609, 0x2FB5325B, 0x3FE165C6,
+                                 0x45DACAF7, 0x5882A67F, 0x6F7F6A18, 0x8D74118E,
+                                 0x8EF49D45, 0xBE651C14, 0xDC3604ED, 0xE1243C8A,
+                                 0xE4B1DD00, 0xEBBDA5CC};
+  const float width = LoadBEFloat(v + 72) - LoadBEFloat(v);
+  return std::abs(width - 5.12f) < 0.001f &&
+         std::binary_search(std::begin(kTiles), std::end(kTiles), material);
+}
+
+#ifdef FABLE2_RUST_HOST
+inline bool MatchesPanel(const uint8_t* vertices, uint32_t material) {
+  return fable2_ui_panel_matches(vertices, material);
+}
+inline void ClipGlyphGutters(uint8_t* vertices, uint32_t count) {
+  fable2_ui_clip_glyph_gutters(vertices, count);
+}
+#else
 // GameFace animates the nine pieces of a translucent panel independently.
 // Their nominally shared vertices drift by a fraction of a canvas pixel.
 // Use the center tile as the common boundary for its following eight pieces.
@@ -1074,11 +1279,11 @@ inline void ClipGlyphGutters(uint8_t* data, uint32_t count) {
     }
   }
 }
+#endif
 }  // namespace fable2::fitwindow::ui::detail
 
-// The UI draws a captured gameplay frame as a textured quad behind modal screens.
-// The capture already has the gameplay camera's aspect baked in. Its UI camera
-// applies the aspect a second time, narrowing only this backdrop on wide windows.
+// Widen backdrops that already cover the authored canvas. The title uses an
+// animated fade quad, and the modal screenshot already includes the scene aspect.
 DECLARE_REX_FUNC(ProcessAndProcessAndProcess575_8220A528);
 extern "C" void ProcessAndProcessAndProcess575_8220A528(PPCContext& ctx,
                                                         uint8_t* base) {
@@ -1099,10 +1304,21 @@ extern "C" void ProcessAndProcessAndProcess575_8220A528(PPCContext& ctx,
   }
   using namespace fable2::fitwindow::ui::detail;
   const uint32_t material = REX_LOAD_U32(ctx.r19.u32 + kMaterialKeyOffset);
+  const auto* vertices = base + ctx.r6.u32;
   const bool screenshot = aspect > 0 && aspect != kAuthoredAspect && material &&
                           material == REX_LOAD_U32(kScreenshotTextureKey);
-  const bool join = MatchesPanel(base + ctx.r6.u32, material);
-  if (!screenshot && !join) {
+  const bool fade = aspect > kAuthoredAspect && IsOpeningFade(vertices, material);
+  // The first tile begins at -8.96. Translate the entire strip at wider aspects
+  // so the pan starts with a little overscan and keeps its existing animation.
+  const float panorama_shift = 8.84f - 3.6f * aspect;
+  const bool panorama = panorama_shift < 0 && IsTitlePanorama(vertices, material);
+  if (fade) {
+    static std::atomic_flag logged;
+    if (!logged.test_and_set(std::memory_order_relaxed))
+      Log("[title-fade] Widened opening fade for aspect %.4f", aspect);
+  }
+  const bool join = MatchesPanel(vertices, material);
+  if (!screenshot && !fade && !panorama && !join) {
     __imp__ProcessAndProcessAndProcess575_8220A528(ctx, base);
     return;
   }
@@ -1117,16 +1333,23 @@ extern "C" void ProcessAndProcessAndProcess575_8220A528(PPCContext& ctx,
   ctx.r1.u32 -= kFrameSize;
   REX_STORE_U32(ctx.r1.u32, saved_sp.u32);
   const uint32_t scratch = ctx.r1.u32 + kVertexOffset;
-  std::memcpy(base + scratch, base + ctx.r6.u32, kVertexCount * kVertexStride);
+  std::memcpy(base + scratch, vertices, kVertexCount * kVertexStride);
+  const float scale = panorama ? 1.0f : aspect / kAuthoredAspect;
+  const float offset = panorama ? panorama_shift : 0.0f;
+#ifdef FABLE2_RUST_HOST
+  fable2_ui_correct_modal(base + scratch, scale, offset, join);
+#else
   for (uint32_t vertex = 0; vertex < kVertexCount; ++vertex) {
     uint8_t* x = base + scratch + vertex * kVertexStride;
     if (join) {
       StoreBEFloat(x, JoinPanelEdge(LoadBEFloat(x), panel.left, panel.right));
       StoreBEFloat(x + 8, JoinPanelEdge(LoadBEFloat(x + 8), panel.bottom, panel.top));
     } else {
-      StoreBEFloat(x, LoadBEFloat(x) * (aspect / kAuthoredAspect));
+      const float scaled = LoadBEFloat(x) * scale;
+      StoreBEFloat(x, panorama ? scaled + offset : scaled);
     }
   }
+#endif
   ctx.r6.u64 = scratch;
   __imp__ProcessAndProcessAndProcess575_8220A528(ctx, base);
   ctx.r1 = saved_sp;

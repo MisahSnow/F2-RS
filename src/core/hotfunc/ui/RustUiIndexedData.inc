@@ -1,0 +1,17 @@
+UI_ENTRY(0x82BABB50, sub_82BABB50, ReleaseStringLists)
+UI_ENTRY(0x82BABC80, sub_82BABC80, CopyIndexedString)
+UI_ENTRY(0x82BABE18, sub_82BABE18, ReleaseLayout)
+UI_ENTRY(0x82BABEE8, ProcessAndSerializeAndProcess_82BABEE8, AddIndexedPair)
+UI_ENTRY(0x82BAC1C8, sub_82BAC1C8, RemoveIndexedPair)
+UI_ENTRY(0x82BAC420, sub_82BAC420, ReleaseGroup)
+UI_ENTRY(0x82BAC4E8, ProcessAndProcessAndProcess1906_82BAC4E8, DispatchIndexedPairs)
+UI_ENTRY(0x82BAC658, ProcessAndProcessAndProcess48_82BAC658, Initialize)
+UI_ENTRY(0x82BAC750, ProcessAndComputeAndProcess28_82BAC750, AppendPair)
+UI_ENTRY(0x82BACD98, ProcessAndProcessAndProcess51_82BACD98, InitializeRegions)
+
+UI_CALLEE(ProcessAndGrowAndSerialize_823F99E8)
+
+UI_ENTRY(0x82BAD7C8, sub_82BAD7C8, ReleaseControlWidget)
+UI_ENTRY(0x82BAF038, sub_82BAF038, ReleaseControlTable)
+UI_ENTRY(0x82BAF110, sub_82BAF110, AddControlRow)
+UI_ENTRY(0x82BAF318, sub_82BAF318, RemoveControlRow)

@@ -18,12 +18,20 @@
 
 #include <cctype>
 #include <cstdint>
+#include <exception>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include <zlib-ng.h>
 
 namespace fable2::gui {
+
+#ifdef FABLE2_RUST_HOST
+extern "C" bool fable2_host_texture_directory(
+    const uint8_t*, size_t, size_t (*)(const uint8_t*, size_t, uint8_t*, size_t),
+    void*, bool (*)(void*, const uint8_t*, size_t, size_t, size_t));
+#endif
 
 class GuiTextureBank {
  public:
@@ -36,6 +44,31 @@ class GuiTextureBank {
   // Parse the header and directory. Returns false on any malformed structure.
   // The bank bytes must outlive this object (they are not copied).
   bool Parse(const uint8_t* bytes, size_t length) {
+#ifdef FABLE2_RUST_HOST
+    struct ParseState {
+      std::unordered_map<std::string, Entry> entries;
+      std::exception_ptr error;
+    };
+    ParseState state;
+    const auto emit = [](void* opaque, const uint8_t* raw, size_t name_len,
+                         size_t offset, size_t size) noexcept {
+      auto& parsed = *static_cast<ParseState*>(opaque);
+      try {
+        std::string name(reinterpret_cast<const char*>(raw), name_len);
+        auto key = ToLower(name);
+        parsed.entries[std::move(key)] =
+            Entry{static_cast<int>(offset), static_cast<int>(size), std::move(name)};
+        return true;
+      } catch (...) {
+        parsed.error = std::current_exception();
+        return false;
+      }
+    };
+    ok_ = fable2_host_texture_directory(bytes, length, InflateRawBytes, &state, emit);
+    if (state.error) std::rethrow_exception(state.error);
+    entries_ = std::move(state.entries);
+    data_ = bytes;
+#else
     data_ = bytes;
     size_ = length;
     if (size_ < 17 || ReadIntBE(4) != 3 || bytes[8] != 0) return false;
@@ -81,7 +114,8 @@ class GuiTextureBank {
     }
     if (cursor != table_.size()) return false;
     ok_ = true;
-    return true;
+#endif
+    return ok_;
   }
 
   bool ok() const { return ok_; }
@@ -96,31 +130,28 @@ class GuiTextureBank {
   }
 
  private:
+#ifndef FABLE2_RUST_HOST
   int ReadIntBE(int offset) const { return ReadIntBE(data_ + offset); }
   int ReadIntFromTable(int offset) const { return ReadIntBE(table_.data() + offset); }
+#endif
   static std::string ToLower(std::string s) {
     for (char& c : s) c = char(std::tolower((unsigned char)c));
     return s;
   }
-  static bool InflateRaw(const uint8_t* raw, size_t raw_len, std::vector<uint8_t>& out) {
-    // `out` is pre-sized to the declared decompressed length. Inflate with a
-    // little slack so the final block's end marker can be consumed even when the
-    // output lands exactly on the buffer boundary (zlib would otherwise report
-    // Z_BUF_ERROR once the buffer is full, before reading the end-of-stream).
-    const size_t expected = out.size();
-    out.resize(expected + 64);
+
+ public:
+  // Shared with the rebuild adapter so both use the same inflater and limits.
+  static size_t InflateRawBytes(const uint8_t* raw, size_t raw_len,
+                                uint8_t* output, size_t capacity) {
     zng_stream z{};
     z.zalloc = nullptr;
     z.zfree = nullptr;
     z.opaque = nullptr;
-    if (zng_inflateInit2(&z, -15) != Z_OK) {  // raw DEFLATE, 32K window
-      out.resize(expected);
-      return false;
-    }
+    if (zng_inflateInit2(&z, -15) != Z_OK) return 0;
     z.next_in = const_cast<Bytef*>(reinterpret_cast<const Bytef*>(raw));
     z.avail_in = uInt(raw_len);
-    z.next_out = reinterpret_cast<Bytef*>(out.data());
-    z.avail_out = uInt(out.size());
+    z.next_out = output;
+    z.avail_out = uInt(capacity);
     int ret = Z_OK;
     while (ret == Z_OK) ret = zng_inflate(&z, Z_NO_FLUSH);
     zng_inflateEnd(&z);
@@ -128,16 +159,26 @@ class GuiTextureBank {
     // does not always carry a clean end-of-stream marker, so zlib reports
     // Z_BUF_ERROR (input exhausted) rather than Z_STREAM_END once the buffer is
     // full. Accept either, as long as we produced exactly the expected bytes.
-    const bool ok = size_t(z.total_out) == expected &&
-                    (ret == Z_STREAM_END || ret == Z_BUF_ERROR);
+    return ret == Z_STREAM_END || ret == Z_BUF_ERROR ? size_t(z.total_out) : 0;
+  }
+
+ private:
+#ifndef FABLE2_RUST_HOST
+  static bool InflateRaw(const uint8_t* raw, size_t raw_len, std::vector<uint8_t>& out) {
+    const size_t expected = out.size();
+    out.resize(expected + 64);
+    const bool ok = InflateRawBytes(raw, raw_len, out.data(), out.size()) == expected;
     if (ok) out.resize(expected);
     return ok;
   }
+#endif
 
   const uint8_t* data_ = nullptr;
+#ifndef FABLE2_RUST_HOST
   size_t size_ = 0;
   int base_offset_ = 0;
   std::vector<uint8_t> table_;
+#endif
   std::unordered_map<std::string, Entry> entries_;  // lowercase names
   bool ok_ = false;
 };

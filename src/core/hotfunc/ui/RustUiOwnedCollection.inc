@@ -1,0 +1,8 @@
+UI_ENTRY(0x82BC0E68, ProcessAndProcessAndProcess341_82BC0E68, Initialize)
+UI_ENTRY(0x82BC0F90, sub_82BC0F90, Destroy)
+UI_ENTRY(0x82BC1090, ProcessAndProcessAndProcess67_82BC1090, Reset)
+
+UI_ENTRY(0x82BC44F0, SerializeAndProcessIndexedRegion_82BC44F0, InitializeRecordCollections)
+UI_ENTRY(0x82BC46D0, ProcessAndProcessAndProcess84_82BC46D0, InitializeRecordCollection)
+UI_ENTRY(0x82BC4760, ProcessAndProcessAndProcess85_82BC4760, InitializeNestedCollection)
+UI_ENTRY(0x82BC4880, ProcessAndProcessAndProcess86_82BC4880, DestroyNestedCollection)

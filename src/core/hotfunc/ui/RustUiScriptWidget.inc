@@ -1,0 +1,8 @@
+UI_ENTRY(0x82BB1830, sub_82BB1830, PublishWidgetArgument)
+UI_ENTRY(0x82BB1E58, ProcessAndStoreElement_82BB1E58, ReadWidgetArgument)
+UI_ENTRY(0x82BB1ED0, ProcessAndProcessAndProcess151_82BB1ED0, ReportScriptValues)
+UI_ENTRY(0x82BB2160, sub_82BB2160, CurrentWidgetSize)
+UI_ENTRY(0x82BB2440, sub_82BB2440, CurrentWidgetPosition)
+UI_ENTRY(0x82BB29D0, ProcessAndProcessAndProcess152_82BB29D0, ReportScriptMessage)
+
+UI_CALLEE(ProcessAndApplyAndAccessElement_821E15A0, ObserveWidgetArgument)

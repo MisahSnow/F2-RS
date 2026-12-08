@@ -1,0 +1,34 @@
+{
+  "version": "0.1.0",
+  "sdk_revision": "9ca414e87acf7b61111225885c533f803ccccc01",
+  "packages": {
+    "linux": {
+      "asset": "F2-RS-v0.1.0-linux-x64.tar.xz",
+      "sha256": "62138c09e4bd6bb696c8d5f017da03a9fc7b2f13369b3b67a1b4bdc9d1c50cd0",
+      "runtime": "native Linux x86-64-v2",
+      "minimum_glibc": "2.44",
+      "minimum_glibcxx": "3.4.36",
+      "renderer": "Vulkan",
+      "title": true,
+      "copied_save_gameplay": true,
+      "menu_refresh_hz": 59.855
+    },
+    "windows": {
+      "archive": "F2-RS-v0.1.0-windows-x64.zip",
+      "sha256": "479e7a9b1f447c9516f917e1680467e5ac99f60a9b383d97fd84ccb1b60a3c54",
+      "rendering": "Vulkan",
+      "title": true,
+      "copied_save_gameplay": true,
+      "pause_screen": true,
+      "runtime": "Windows x64 tested with GE-Proton10-34",
+      "native_windows_tested": false,
+      "direct3d12_tested": false
+    }
+  },
+  "tests": {
+    "python_passed": 543,
+    "python_expected_failures": 15,
+    "linux_rust_passed": 25,
+    "windows_rust_passed": 24
+  }
+}

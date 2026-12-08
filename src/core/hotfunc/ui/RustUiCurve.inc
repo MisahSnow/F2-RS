@@ -1,0 +1,2 @@
+UI_ENTRY(0x82BB07A8, sub_82BB07A8, EvaluateCurve)
+UI_ENTRY(0x82BB0A38, sub_82BB0A38, FindCubicRoots)
