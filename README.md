@@ -28,6 +28,8 @@ For a Windows x64 cross-build from Linux, first build the pinned native code gen
 
 ## Follow the rewrite
 
+The [F2-RS Project Tracker](https://misahsnow.github.io/F2-RS/) follows the engine rewrite, Xbox and UI entry points, and the roadmap. It updates from the published repository.
+
 Run `python tools/progress_tracker.py` with GTK 4 and PyGObject to browse the engine inventory, Rust entry points, and build-matched results. Each row links to the code behind it. [Progress data](config/rust_progress.json)
 
 F2-RS started from Himdo’s [Fable-2-Recomp at 431d23c](https://github.com/himdo/Fable-2-Recomp/commit/431d23cec1d1742f00f6ab62de758f0237157cb6). [Upstream README](README.upstream.md) · [MIT license](LICENSE)

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Follow the F2-RS engine rewrite, GameFace coverage, release verification, and roadmap.">
+  <title>F2-RS Project Tracker</title>
+  <link rel="stylesheet" href="tracker.css">
+  <script src="tracker.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./">F2<span>–</span>RS</a>
+      <nav aria-label="Project">
+        <a href="#engine">Engine</a>
+        <a href="#entry-points">Entry points</a>
+        <a href="#roadmap">Roadmap</a>
+        <a class="nav-external" href="$repository">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <h1 id="title">F2-RS Project Tracker</h1>
+        <p>Follow the Rust rewrite for Fable II on Linux and Windows.</p>
+        <div class="hero-links">
+          <a class="primary-link" href="$repository/releases">Get a release <span aria-hidden="true">↗</span></a>
+          <a href="$repository/blob/$revision/config/rust_progress.json">Tracker data <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <div class="revision">
+        <span>Source snapshot</span>
+        <a href="$repository/commit/$revision"><code>$short_revision</code></a>
+      </div>
+    </section>
+    <div class="metrics" aria-label="Rewrite summary">
+      $metrics
+    </div>
+
+    <section id="engine" aria-labelledby="engine-title">
+      <div class="section-heading">
+        <h2 id="engine-title">Engine components</h2>
+        <p><strong>Native</strong> components run in Rust. <strong>Partial</strong> components use a mix of Rust and existing code. <strong>Unported</strong> components use the original game or the C++ host.</p>
+      </div>
+      <div class="filters" id="filters" hidden>
+        <label for="search">Search components
+          <input id="search" type="search" placeholder="Try GameFace or shaders">
+        </label>
+        <label for="status">Port status
+          <select id="status">
+            <option value="">All statuses</option>
+            <option value="Native">Native</option>
+            <option value="Partial">Partial</option>
+            <option value="Unported">Unported</option>
+          </select>
+        </label>
+        <p id="result-count" role="status"></p>
+      </div>
+      <div id="engine-groups" class="inventory">
+        $engine
+      </div>
+    </section>
+
+    <section id="entry-points" aria-labelledby="entries-title">
+      <div class="section-heading">
+        <h2 id="entries-title">Xbox and UI entry points</h2>
+        <p>Counts come from the published source manifests. The local GTK tracker checks which replacements are linked into a specific executable.</p>
+      </div>
+      <div class="entry-summary">
+        $entry_summary
+      </div>
+      <details class="expand">
+        <summary>UI and guest compatibility batches</summary>
+        <ul class="rows">
+          $entry_batches
+        </ul>
+      </details>
+      <details class="expand">
+        <summary>Xbox 360 translation layer</summary>
+        <div class="inventory">
+          $translation
+        </div>
+      </details>
+    </section>
+
+    <section id="roadmap" aria-labelledby="roadmap-title">
+      <div class="section-heading">
+        <h2 id="roadmap-title">Roadmap</h2>
+      </div>
+      <div class="roadmap">
+        $roadmap
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap footer-inner">
+      <span>F2-RS</span>
+      <a href="$repository/blob/$revision/config/release_verification.json">Release verification</a>
+      <a href="$repository/blob/$revision/Linux.md">Build guide</a>
+      <a href="$repository/issues">Issues</a>
+    </div>
+  </footer>
+</body>
+</html>
