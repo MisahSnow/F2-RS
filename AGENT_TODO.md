@@ -15,6 +15,16 @@ Record the reproduction steps, build, and verification evidence with each fix. U
 
 Keep retail files, saves, credentials, and raw logs with identifying information out of Git. Record the exact revisions, platform and first failing step in any handoff.
 
+## Renderer rewrite: keep every build playable
+
+**Status: planned.** Keep the existing ReXGlue C++ Vulkan backend and its local patches working. The [rewrite inventory](config/rust_progress.json) already lists a Rust **GUI** texture codec; that is not the same as porting the GPU texture cache, command processor or presentation backend.
+
+- [ ] **Take one CPU-side slice.** Pick one texture decode or untile operation with a callable C++ reference and a known in-game asset to exercise it. If a new format is too coupled, start with a single mip/layout case. Record the format, dimensions, pitches, byte order and ownership at the boundary. Leave GPU uploads, barriers, cache lifetimes and presentation in C++.
+- [ ] **Prove parity without booting the game.** Feed the same small synthetic fixture to both paths. Compare output dimensions, row stride and pixel bytes, including an odd-sized case, a mip or tiled row, and a truncated input. Document any intentional representation difference; don't mask it with a screenshot tolerance. Keep retail textures and captures local. See [test conventions](tests/README.md).
+- [ ] **Wire only that slice into a playable build.** Use a narrow, opt-in switch or dispatch gate so unsupported formats and layouts remain on the C++ path. Log which implementation actually ran, and test that the switch off and unsupported cases still use the original path. Keep the original callable; `F2_RS_RUST=OFF ./build.sh` in a separate checkout is an additional control, not a substitute for testing the per-slice fallback.
+- [ ] **Run a short visual and progression check before enabling it by default.** On native Linux/Vulkan, run Rust and C++ against the same copied save, camera, internal resolution, display settings and cache conditions. Capture the known asset plus one unrelated control view. Verify title → load → affected scene → region transition → save and reload. Record the build/SDK pin, settings, whether the Rust route ran, and any visible defect or frame-time regression. Keep the slice off by default if parity fails; the next build should still be usable.
+- [ ] **Expand one boundary at a time.** Repeat for more CPU-side formats and helpers, then consider CPU-side texture or pipeline metadata. Treat cache ownership, render-target resolves, command submission, GPU synchronization and presentation as separate later projects. Update the tracker only for the verified scope and distinguish unit parity from live gameplay verification.
+
 ## Rendering and UI
 
 - [x] **Fix glowing bottles.** Inspect the bottle display beside the quest NPC in early Bowerstone Old Town. The screenshot shows bright green and cyan glow with a dotted pattern on the bottles. Compare the display before and during interaction and check that the NPC’s intended highlight still works.
